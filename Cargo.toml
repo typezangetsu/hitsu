@@ -1,0 +1,20 @@
+[package]
+name = "hitsu"
+version = "0.1.0"
+description = "Hitsu: the self-hosted server for Hakobune"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+# a copy of Hakobune's shared core, see tools/sync-hakobune.sh
+hakobune-core = { path = "hakobune/core" }
+tiny_http = "0.12"
+include_dir = "0.7"
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

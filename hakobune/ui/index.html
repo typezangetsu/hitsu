@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hakobune</title>
+<link rel="stylesheet" href="app.css">
+<script src="themes.js"></script>
+<script src="theme.js"></script>
+</head>
+<body>
+<!-- the toolbar's icons, and the app drawn small for the themes; pv-app takes its colours from the theme -->
+<svg class="pv-defs" width="0" height="0" aria-hidden="true"><symbol id="pv-app" viewBox="0 0 160 100"><rect class="pv-bg" width="160" height="100"/><rect class="pv-bar" width="160" height="17"/><rect class="pv-line" y="17" width="160" height=".75"/><rect class="pv-fill" x="8" y="4.5" width="50" height="8.5" rx="3"/><rect class="pv-sel" x="9.25" y="5.75" width="16" height="6" rx="2"/><rect class="pv-ink" x="12.25" y="7.75" width="10" height="2" rx="1"/><rect class="pv-i2" x="29" y="7.75" width="9" height="2" rx="1"/><rect class="pv-i2" x="43" y="7.75" width="11" height="2" rx="1"/><rect class="pv-fill" x="64" y="4.5" width="52" height="8.5" rx="3"/><rect class="pv-acc" x="132" y="4.5" width="20" height="8.5" rx="3"/><rect x="8" y="26" width="24" height="32" rx="2.5" fill="#b8433f"/><rect class="pv-i2" x="8" y="61.5" width="19" height="2.5" rx="1.25"/><rect x="38" y="26" width="24" height="32" rx="2.5" fill="#3f6fb0"/><rect class="pv-i2" x="38" y="61.5" width="14" height="2.5" rx="1.25"/><rect x="68" y="26" width="24" height="32" rx="2.5" fill="#d39a3a"/><rect class="pv-i2" x="68" y="61.5" width="21" height="2.5" rx="1.25"/><rect x="98" y="26" width="24" height="32" rx="2.5" fill="#4b8f5c"/><rect class="pv-i2" x="98" y="61.5" width="16" height="2.5" rx="1.25"/><rect x="128" y="26" width="24" height="32" rx="2.5" fill="#7a56a6"/><rect class="pv-i2" x="128" y="61.5" width="18" height="2.5" rx="1.25"/><rect x="8" y="72" width="24" height="32" rx="2.5" fill="#d39a3a"/><rect x="38" y="72" width="24" height="32" rx="2.5" fill="#4b8f5c"/><rect x="68" y="72" width="24" height="32" rx="2.5" fill="#7a56a6"/><rect x="98" y="72" width="24" height="32" rx="2.5" fill="#b8433f"/><rect x="128" y="72" width="24" height="32" rx="2.5" fill="#3f6fb0"/></symbol><symbol id="pv-vhs" viewBox="0 0 160 100"><rect width="160" height="100" fill="#c0c0c0"/><rect x="5" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M5.5 17.5V4.5H22.5" fill="none" stroke="#6f6f6f"/><path d="M22.5 4.5V17.5H5.5" fill="none" stroke="#fff"/><rect x="25" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M25.5 17.5V4.5H42.5" fill="none" stroke="#fff"/><path d="M42.5 4.5V17.5H25.5" fill="none" stroke="#6f6f6f"/><rect x="45" y="4" width="18" height="14" fill="#c0c0c0"/><path d="M45.5 17.5V4.5H62.5" fill="none" stroke="#fff"/><path d="M62.5 4.5V17.5H45.5" fill="none" stroke="#6f6f6f"/><path d="M9 7h4v7H9zM14.5 7h4v7h-4z" fill="#2c5fb5"/><path d="M29 7h10v7H29z" fill="#c4202c"/><path d="M49 7h10M49 10.5h10M49 14h10" stroke="#303030" stroke-width="2"/><rect x="70" y="6" width="85" height="10" fill="#fff"/><path d="M70.5 15.5V6.5H154.5" fill="none" stroke="#6f6f6f"/><path d="M154.5 6.5V15.5H70.5" fill="none" stroke="#fff"/><rect x="5" y="23" width="30" height="9" fill="#c0c0c0"/><path d="M5.5 31.5V23.5H34.5" fill="none" stroke="#fff"/><path d="M34.5 23.5V31.5H5.5" fill="none" stroke="#6f6f6f"/><path d="M10 27.5h18" stroke="#000" stroke-width="2"/><path d="M42 28h14M64 28h18" stroke="#555" stroke-width="2"/><rect x="5" y="32" width="150" height="58" fill="#fff"/><path d="M5.5 89.5V32.5H154.5" fill="none" stroke="#6f6f6f"/><path d="M154.5 32.5V89.5H5.5" fill="none" stroke="#fff"/><rect x="11.0" y="38" width="23" height="30" rx="0" fill="#8f6a72"/><rect class="pv-k" x="11.0" y="71.5" width="19" height="2.5" rx="0"/><rect x="39.75" y="38" width="23" height="30" rx="0" fill="#6b86a8"/><rect class="pv-k" x="39.75" y="71.5" width="14" height="2.5" rx="0"/><rect x="68.5" y="38" width="23" height="30" rx="0" fill="#a89a7c"/><rect class="pv-k" x="68.5" y="71.5" width="21" height="2.5" rx="0"/><rect x="97.25" y="38" width="23" height="30" rx="0" fill="#6f8f86"/><rect class="pv-k" x="97.25" y="71.5" width="16" height="2.5" rx="0"/><rect x="126.0" y="38" width="23" height="30" rx="0" fill="#85789f"/><rect class="pv-k" x="126.0" y="71.5" width="18" height="2.5" rx="0"/><rect x="11.0" y="80" width="23" height="9" rx="0" fill="#a89a7c"/><rect x="39.75" y="80" width="23" height="9" rx="0" fill="#6f8f86"/><rect x="68.5" y="80" width="23" height="9" rx="0" fill="#85789f"/><rect x="97.25" y="80" width="23" height="9" rx="0" fill="#8f6a72"/><rect x="126.0" y="80" width="23" height="9" rx="0" fill="#6b86a8"/><path d="M5 95h150" stroke="#8a8a8a" stroke-width="2" stroke-dasharray="26 8"/><rect width="160" height="100" fill="#5878a8" opacity=".16"/></symbol><symbol id="pv-crystal" viewBox="0 0 160 100"><defs><linearGradient id="pv-iris"><stop stop-color="#2ef2d0"/><stop offset=".3" stop-color="#7fb8ff"/><stop offset=".55" stop-color="#a99bff"/><stop offset=".8" stop-color="#ff8ad8"/><stop offset="1" stop-color="#ffd98a"/></linearGradient></defs><rect width="160" height="100" fill="#07060d"/><rect x="8" y="6.5" width="40" height="4" fill="url(#pv-iris)"/><rect x="56.5" y="4.5" width="68" height="8" fill="#0e0c17" stroke="#454a78"/><rect x="132" y="4" width="20" height="9" fill="#a5b4ff"/><rect x="8" y="18" width="32" height="9" fill="url(#pv-iris)"/><rect x="12" y="21.5" width="22" height="2" fill="#07060d"/><path d="M46 22.5h18M72 22.5h14" stroke="#737ba4" stroke-width="2"/><path d="M0 27.5h160" stroke="#353960"/><rect x="8" y="35" width="24" height="32" rx="0" fill="#1d3550" stroke="#5a62a0"/><rect class="pv-c" x="8" y="70.5" width="19" height="2.5" rx="0"/><rect x="38" y="35" width="24" height="32" rx="0" fill="#3a2350" stroke="#5a62a0"/><rect class="pv-c" x="38" y="70.5" width="14" height="2.5" rx="0"/><rect x="68" y="35" width="24" height="32" rx="0" fill="#164a4a" stroke="#5a62a0"/><rect class="pv-c" x="68" y="70.5" width="21" height="2.5" rx="0"/><rect x="98" y="35" width="24" height="32" rx="0" fill="#4a2340" stroke="#5a62a0"/><rect class="pv-c" x="98" y="70.5" width="16" height="2.5" rx="0"/><rect x="128" y="35" width="24" height="32" rx="0" fill="#2a2c66" stroke="#5a62a0"/><rect class="pv-c" x="128" y="70.5" width="18" height="2.5" rx="0"/><rect x="8" y="81" width="24" height="32" rx="0" fill="#164a4a" stroke="#5a62a0"/><rect x="38" y="81" width="24" height="32" rx="0" fill="#4a2340" stroke="#5a62a0"/><rect x="68" y="81" width="24" height="32" rx="0" fill="#2a2c66" stroke="#5a62a0"/><rect x="98" y="81" width="24" height="32" rx="0" fill="#1d3550" stroke="#5a62a0"/><rect x="128" y="81" width="24" height="32" rx="0" fill="#3a2350" stroke="#5a62a0"/><path d="M7 43v-9h9M33 59v9h-9" fill="none" stroke="#a5b4ff" stroke-width="2"/></symbol><symbol id="i-wall" viewBox="0 0 16 16"><rect x="5.5" y="4.5" width="5" height="7"/><path d="M3.5 5.5h-2v5h2M12.500 5.500h2v5h-2"/></symbol><symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.500" y="2.500" width="4" height="4.500"/><rect x="9.500" y="2.500" width="4" height="4.500"/><rect x="2.500" y="9.500" width="4" height="4"/><rect x="9.500" y="9.500" width="4" height="4"/></symbol><symbol id="i-list" viewBox="0 0 16 16"><path d="M2.500 4h1M6 4h7.500M2.500 8h1M6 8h7.500M2.500 12h1M6 12h7.500"/></symbol><symbol id="i-board" viewBox="0 0 16 16"><path d="M2.500 3h3v10h-3zM6.500 3h3v7h-3zM10.500 3h3v4h-3z"/></symbol><symbol id="i-grip" viewBox="0 0 16 16"><path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" stroke-width="1.800"/></symbol><symbol id="i-filter" viewBox="0 0 16 16"><path d="M2.500 3.500h11L9.500 8.500v4l-3 1v-5z"/></symbol><symbol id="i-stats" viewBox="0 0 16 16"><path d="M2.500 13.500h11M4.500 11V7.500M8 11V3M11.500 11V5.500"/></symbol><symbol id="i-theme" viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 0 0 12c1.200 0 1.500-.8 1.200-1.700-.4-1.200.3-2.100 1.500-2.100h1.500c1.100 0 1.800-.8 1.800-2C14 4.600 11.300 2 8 2Z"/><path d="M5 8.500h.01M6.500 5.300h.01M10 5.300h.01" stroke-width="1.800"/></symbol><symbol id="i-gear" viewBox="0 0 16 16"><path d="M2.500 4.500h6M12 4.500h1.500M2.500 11.500H4M7.500 11.500h6"/><circle cx="10.200" cy="4.500" r="1.700"/><circle cx="5.800" cy="11.500" r="1.700"/></symbol><symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="m4.500 6.500 3.500 3.500 3.500-3.500"/></symbol><symbol id="i-check" viewBox="0 0 16 16"><path d="m3.500 8.500 3 3 6-7"/></symbol><symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.500v9M3.500 8h9"/></symbol><symbol id="i-edit" viewBox="0 0 16 16"><path d="m3 13 .6-2.800L10.800 3 13 5.200l-7.200 7.200L3 13Z"/></symbol><symbol id="i-bin" viewBox="0 0 16 16"><path d="M3 4.500h10M6.500 4.500v-2h3v2M4.500 4.500l.5 9h6l.5-9"/></symbol><symbol id="i-system" viewBox="0 0 16 16"><path d="M2.500 3.500h11v7h-11zM6 13.500h4M8 10.500v3"/></symbol><symbol id="i-light" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.700"/><path d="M8 1.500v1.200M8 13.300v1.200M1.500 8h1.200M13.300 8h1.200M3.400 3.400l.8.8M11.800 11.800l.8.8M3.400 12.600l.8-.8M11.800 4.200l.8-.8"/></symbol><symbol id="i-dark" viewBox="0 0 16 16"><path d="M13 9.700A5.500 5.500 0 0 1 6.300 3a5.500 5.500 0 1 0 6.700 6.700Z"/></symbol></svg>
+<header class="bar">
+  <div class="tabs" role="tablist" aria-label="Collection">
+    <button role="tab" type="button" data-col="games" aria-selected="true">Games <span class="n" id="n-games"></span></button>
+    <button role="tab" type="button" data-col="consoles" aria-selected="false">Consoles <span class="n" id="n-consoles"></span></button>
+    <button role="tab" type="button" data-col="movies" aria-selected="false">Movies &amp; TV <span class="n" id="n-movies"></span></button>
+    <button role="tab" type="button" data-col="music" aria-selected="false">Music <span class="n" id="n-music"></span></button>
+    <button role="tab" type="button" data-col="books" aria-selected="false">Books <span class="n" id="n-books"></span></button>
+    <button role="tab" type="button" data-col="comics" aria-selected="false">Graphic novels <span class="n" id="n-comics"></span></button>
+  </div>
+  <div class="shelf" role="group" aria-label="Show">
+    <button type="button" role="radio" data-shelf="owned" aria-checked="true"><span id="list-name">Collection</span></button>
+    <button type="button" class="more" id="list-menu-btn" aria-haspopup="true" aria-expanded="false" aria-label="Collections: switch, add, rename" title="Collections: switch, add, rename"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button>
+    <button type="button" role="radio" data-shelf="wish" aria-checked="false">Wishlist <span class="n" id="n-wish"></span></button>
+    <button type="button" role="radio" data-shelf="loans" aria-checked="false" title="Lent out and borrowed">Loans <span class="n" id="n-loans"></span></button>
+    <button type="button" role="radio" data-shelf="sold" id="shelf-sold" aria-checked="false" hidden>Sold <span class="n" id="n-sold"></span></button>
+  </div>
+  <input id="q" class="search" type="search" placeholder="Search" aria-label="Search this collection" autocomplete="off" spellcheck="false">
+  <div class="seg" role="radiogroup" aria-label="View">
+    <button type="button" role="radio" data-view="wall" aria-checked="true" title="Wall"><svg class="i" aria-hidden="true"><use href="#i-wall"/></svg><span>Wall</span></button>
+    <button type="button" role="radio" data-view="grid" aria-checked="false" title="Grid"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>Grid</span></button>
+    <button type="button" role="radio" data-view="list" aria-checked="false" title="List"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg><span>List</span></button>
+    <button type="button" role="radio" data-view="board" aria-checked="false" title="Backlog: playing now and up next"><svg class="i" aria-hidden="true"><use href="#i-board"/></svg><span>Backlog</span></button>
+    <button type="button" role="radio" data-view="stats" aria-checked="false" title="Stats"><svg class="i" aria-hidden="true"><use href="#i-stats"/></svg><span>Stats</span></button>
+  </div>
+  <button type="button" id="show" class="show" aria-haspopup="dialog" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg><span id="show-t">Filter</span></button>
+  <label class="sort">Sort
+    <select id="sort" aria-label="Sort by"></select>
+  </label>
+  <button type="button" class="tool" id="theme-btn" aria-label="Theme" title="Theme" aria-haspopup="dialog" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-theme"/></svg></button>
+  <button type="button" class="tool gear" id="settings-btn" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button type="button" class="btn primary" id="add">Add</button>
+  <button type="button" class="static-btn" id="static-btn" aria-pressed="true">Static</button>
+</header>
+
+<main id="main">
+  <div class="wall" id="wall" hidden aria-label="Wall of covers: drag or scroll in any direction, arrow keys move, Enter opens the cover in the middle" tabindex="0">
+    <div class="wall-label" id="wall-label" hidden><b></b><span></span></div>
+  </div>
+  <section class="stats" id="stats" hidden aria-label="Stats"></section>
+  <section class="grid" id="grid" aria-label="Collection"></section>
+  <section class="board" id="board" hidden aria-label="Backlog">
+    <div class="lane"><h2><span id="lane-now-t"></span> <i id="lane-now-n"></i></h2><div class="lines" id="lane-now"></div><p class="lane-none" id="lane-now-none"></p></div>
+    <div class="lane"><h2>Up next <i id="lane-next-n"></i></h2><div class="lines" id="lane-next"></div><p class="lane-none" id="lane-next-none"></p></div>
+    <div class="lane"><h2><span id="lane-wait-t"></span> <i id="lane-wait-n"></i><button type="button" class="btn small" id="pick-btn">Pick for me</button></h2><div class="lines" id="lane-wait"></div><p class="lane-none" id="lane-wait-none"></p></div>
+  </section>
+  <table class="list" id="list" hidden><thead><tr id="list-head"></tr></thead><tbody id="list-body"></tbody></table>
+  <div class="empty" id="empty" hidden>
+    <p class="big" id="empty-title"></p>
+    <p id="empty-text"></p>
+    <button type="button" class="btn primary" id="empty-add"></button> <button type="button" class="btn" id="empty-move" hidden></button>
+  </div>
+</main>
+
+<aside class="panel" id="panel" aria-label="Details" inert>
+  <form id="form" autocomplete="off" novalidate>
+    <div class="panel-head">
+      <h2 id="panel-title"></h2>
+      <button type="button" class="icon" id="close" aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="panel-body" id="panel-body">
+    <div class="cover-edit">
+      <div class="cover big" id="cover-preview"></div>
+      <div class="cover-actions">
+        <label class="btn small">Choose cover…<input type="file" id="photo" accept="image/*" hidden></label>
+        <button type="button" class="btn small quiet" id="photo-clear">Remove cover</button>
+        <label class="btn small quiet" title="Pictures of your own copy: the back, the disc, the manual, a poster">Add photos…<span id="shots-n"></span><input type="file" id="shots-add" accept="image/*" multiple hidden></label>
+      </div>
+    </div>
+    <div class="shots" id="shots" aria-label="Photos" hidden></div>
+    <div class="lookup" id="lookup">
+      <div class="row"><button type="button" class="btn small" id="lookup-btn">Look up online</button><button type="button" class="btn small" id="scan-btn">Scan a barcode…</button><button type="button" class="btn small quiet" id="add-many" hidden>Add many at once…</button><button type="button" class="btn small quiet" id="scan-many-btn" hidden>Scan many…</button></div>
+      <span class="lookup-note" id="lookup-note" aria-live="polite"></span>
+      <div class="lookup-results" id="lookup-results"></div>
+      <div class="search-on" id="search-on" aria-label="Search for this item on">
+        <span class="lookup-note">Search by title on</span>
+        <button type="button" class="btn small quiet" data-site="ebay-sold" title="Sold and finished listings: what copies really went for">eBay sold</button>
+        <button type="button" class="btn small quiet" data-site="ebay">eBay</button>
+        <button type="button" class="btn small quiet" data-site="amazon">Amazon</button>
+        <button type="button" class="btn small quiet" data-site="pricecharting">PriceCharting</button>
+        <button type="button" class="btn small quiet" data-site="bluray" title="The releases on disc, by IMDb number when it's known">Blu-ray.com</button>
+        <button type="button" class="btn small quiet" data-site="hltb" title="How long the game takes to finish">HowLongToBeat</button>
+        <button type="button" class="btn small quiet" data-site="discogs" title="Pressings and what they sell for">Discogs</button>
+      </div>
+    </div>
+    <div class="fields" id="fields"></div>
+    </div>
+    <div class="panel-foot">
+      <button type="button" class="btn quiet danger" id="delete">Delete</button>
+      <button type="button" class="btn small" id="got-it" hidden>I bought it</button>
+      <button type="button" class="btn small" id="sell" hidden>Mark as sold…</button>
+      <button type="button" class="btn small" id="queue" hidden></button>
+      <button type="button" class="btn small" id="lend" hidden>Lend…</button>
+      <button type="button" class="btn small" id="returned" hidden></button>
+      <button type="button" class="btn small" id="unsell" hidden title="Not sold after all">Back in collection</button>
+      <span class="saved" id="saved" aria-live="polite"></span>
+      <button type="submit" class="btn primary" id="create">Add</button>
+    </div>
+  </form>
+</aside>
+
+<div class="menu" id="list-menu" hidden role="dialog" aria-label="Collections"></div>
+<div class="menu theme-menu" id="theme-menu" hidden role="dialog" aria-label="Theme">
+  <p class="menu-head">Mode</p>
+  <div class="modes" role="radiogroup" aria-label="Mode">
+    <button type="button" role="radio" data-mode="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg>System</button>
+    <button type="button" role="radio" data-mode="light"><svg class="i" aria-hidden="true"><use href="#i-light"/></svg>Light</button>
+    <button type="button" role="radio" data-mode="dark"><svg class="i" aria-hidden="true"><use href="#i-dark"/></svg>Dark</button>
+  </div>
+  <hr>
+  <p class="menu-head">Theme</p>
+  <div class="theme-rows" id="theme-rows" role="radiogroup" aria-label="Theme"></div>
+  <hr>
+  <button type="button" class="menu-row" id="theme-new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span class="menu-t">New theme</span></button>
+  <button type="button" class="menu-row" id="theme-all"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="menu-t">All themes</span></button>
+</div>
+<div class="menu filter-menu" id="filter-menu" hidden role="dialog" aria-label="Filter"></div>
+<aside class="sheet" id="theme-sheet" aria-labelledby="sheet-title" inert>
+  <form id="theme-form" autocomplete="off" novalidate>
+    <div class="panel-head"><h2 id="sheet-title">New theme</h2><button type="button" class="icon" id="sheet-close" aria-label="Close without saving (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="sheet-body">
+      <label class="field"><span>Name</span><input id="sheet-name" maxlength="40" placeholder="My theme" spellcheck="false"></label>
+      <label class="field sheet-css"><span>CSS</span><textarea id="sheet-css" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="/* @name: My theme */&#10;:root { … }&#10;.dark { … }"></textarea></label>
+      <p class="sheet-note" id="sheet-note" role="status"></p>
+    </div>
+    <div class="panel-foot"><button type="button" class="btn quiet" id="sheet-prompt" title="Instructions an AI chat can write a theme from">Copy AI prompt</button><span class="grow"></span><button type="button" class="btn" id="sheet-cancel">Cancel</button><button type="submit" class="btn primary" id="sheet-save">Save</button></div>
+  </form>
+</aside>
+<div class="bulk" id="bulk" hidden role="region" aria-label="Edit the selected items">
+  <span class="bulk-n" id="bulk-n"></span>
+  <label id="bulk-region-wrap">Region <select id="bulk-region"></select></label>
+  <label>Edition <input id="bulk-edition" list="bulk-editions" placeholder="Leave as it is" autocomplete="off"></label>
+  <label class="check"><input type="checkbox" id="bulk-edition-clear"> Remove edition</label>
+  <label id="bulk-status-wrap">Status <select id="bulk-status"></select></label>
+  <label id="bulk-list-wrap" hidden>Collection <select id="bulk-list"></select></label>
+  <label>Add tags <input id="bulk-tags" list="tag-list" placeholder="Leave as it is" autocomplete="off"></label>
+  <button type="button" class="btn small primary" id="bulk-apply">Apply</button>
+  <button type="button" class="btn small quiet" id="bulk-undo" hidden>Undo</button>
+  <button type="button" class="btn small" id="bulk-lookup" title="Covers and details for the selected items">Look up…</button>
+  <button type="button" class="btn small" id="bulk-queue">Add to Up next</button>
+  <button type="button" class="btn small" id="bulk-sell">Mark as sold…</button>
+  <button type="button" class="btn small" id="bulk-lend">Lend…</button>
+  <button type="button" class="btn small" id="bulk-returned" hidden>Returned</button>
+  <button type="button" class="btn small" id="bulk-unsell" hidden>Back in collection</button>
+  <button type="button" class="btn small danger" id="bulk-delete">Delete</button>
+  <button type="button" class="btn small quiet" id="bulk-done" title="Esc">Done</button>
+  <datalist id="bulk-editions"></datalist><datalist id="tag-list"></datalist>
+</div>
+<div class="remind" id="remind" hidden role="status">
+  <p id="remind-text"></p>
+  <div class="row"><button type="button" class="btn small primary" id="remind-import">Import an export…</button><button type="button" class="btn small quiet" id="remind-later">Later</button><button type="button" class="btn small quiet" id="remind-off">Don't remind me</button></div>
+</div>
+<dialog class="scan" id="scan" aria-labelledby="scan-title">
+  <form class="scan-card" id="scan-form">
+    <h2 id="scan-title">Scan a barcode</h2>
+    <p class="hint">Scan with a barcode scanner, or type the digits under the barcode, then press Enter.</p>
+    <input id="scan-code" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 711719541028">
+    <video id="scan-video" hidden muted playsinline></video>
+    <p class="hint" id="scan-note" aria-live="polite"></p>
+    <div class="row"><button type="button" class="btn small" id="scan-cam">Use the camera</button><button type="button" class="btn small quiet" id="scan-more">Scan many…</button><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary">Look up</button></div>
+  </form>
+</dialog>
+<dialog class="scan sale" id="sale" aria-labelledby="sale-title">
+  <form class="scan-card" id="sale-form" autocomplete="off">
+    <h2 id="sale-title"></h2>
+    <div class="fields">
+      <label class="field"><span id="sale-for-l"></span><input id="sale-for" type="number" min="0" step="0.01"></label>
+      <label class="field"><span id="sale-costs-l"></span><input id="sale-costs" type="number" min="0" step="0.01" title="Postage, packing and fees you paid"></label>
+      <label class="field"><span>Sold on</span><input id="sale-on" type="date"></label>
+      <label class="field"><span>Sold to</span><input id="sale-to" list="sale-tos" placeholder="eBay, a friend…"></label>
+    </div>
+    <p class="hint" id="sale-note" aria-live="polite"></p>
+    <div class="row"><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary">Move to Sold</button></div>
+  </form>
+  <datalist id="sale-tos"></datalist>
+</dialog>
+<dialog class="scan sale" id="loan" aria-labelledby="loan-title">
+  <form class="scan-card" id="loan-form" autocomplete="off">
+    <h2 id="loan-title"></h2>
+    <div class="fields">
+      <label class="field wide"><span>Lent to</span><input id="loan-to" list="loan-people" maxlength="60" required></label>
+      <label class="field"><span>Lent on</span><input id="loan-on" type="date"></label>
+      <label class="field"><span>Due back (optional)</span><input id="loan-due" type="date"></label>
+    </div>
+    <div class="row"><span class="grow"></span><button type="button" class="btn small quiet" data-close>Cancel</button><button type="submit" class="btn small primary">Lend</button></div>
+  </form>
+  <datalist id="loan-people"></datalist>
+</dialog>
+<dialog class="scan shot" id="shot" aria-labelledby="shot-title">
+  <div class="shot-card">
+    <div class="pick-head"><h2 id="shot-title"></h2><span class="hint" id="shot-n" aria-live="polite"></span><button type="button" class="icon" data-close aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="shot-pic"><img id="shot-img" alt=""></div>
+    <div class="shot-label"><span class="hint">Photo of</span><div id="shot-kinds" role="group" aria-label="What it's a photo of"></div><form id="shot-kind-form" autocomplete="off"><input id="shot-kind" maxlength="30" placeholder="Something else…" aria-label="Something else"></form></div>
+    <div class="row"><button type="button" class="btn small" id="shot-prev">Previous</button><button type="button" class="btn small" id="shot-next">Next</button><span class="grow"></span><button type="button" class="btn small quiet danger" id="shot-remove">Remove</button><button type="button" class="btn small" id="shot-cover">Use as cover</button></div>
+  </div>
+</dialog>
+<dialog class="scan batch" id="batch" aria-labelledby="batch-title">
+  <div class="batch-card">
+    <h2 id="batch-title"></h2>
+    <div class="batch-body" id="batch-body"></div>
+    <div class="row batch-foot" id="batch-foot"></div>
+  </div>
+</dialog>
+<footer class="status"><span id="count"></span><span class="where" id="where"></span><span class="version" id="version"><span id="version-t"></span> <button type="button" class="link" id="version-new" hidden></button></span></footer>
+<datalist id="platforms"></datalist><datalist id="makers"></datalist><datalist id="editions"></datalist>
+<div class="toast" id="toast" role="status" hidden></div>
+<dialog class="scan pick-dlg" id="pick" aria-labelledby="pick-title">
+  <div class="scan-card">
+    <div class="pick-head"><h2 id="pick-title">Pick for me</h2><button type="button" class="icon" data-close aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="pick-one-of"><div class="cover" id="pick-cover"></div><div><b id="pick-name"></b><span id="pick-sub"></span></div></div>
+    <p class="hint" id="pick-from" aria-live="polite"></p>
+    <div class="row"><button type="button" class="btn" id="pick-again">Another</button><button type="button" class="btn" id="pick-queue">Add to Up next</button><span class="grow"></span><button type="button" class="btn primary" id="pick-start"></button></div>
+  </div>
+</dialog>
+<dialog class="settings" id="settings" aria-labelledby="settings-title">
+  <form method="dialog" class="settings-card">
+    <div class="settings-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="icon" value="close" aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="settings-main">
+      <div class="settings-nav" id="settings-nav" role="tablist" aria-label="Settings" aria-orientation="vertical">
+        <button type="button" role="tab" id="st-themes" data-tab="themes" aria-controls="sp-themes">Themes</button>
+        <button type="button" role="tab" id="st-library" data-tab="library" aria-controls="sp-library">Library</button>
+        <button type="button" role="tab" id="st-prices" data-tab="prices" aria-controls="sp-prices">Prices</button>
+        <button type="button" role="tab" id="st-covers" data-tab="covers" aria-controls="sp-covers">Covers and details</button>
+        <button type="button" role="tab" id="st-barcodes" data-tab="barcodes" aria-controls="sp-barcodes">Barcodes</button>
+        <button type="button" role="tab" id="st-data" data-tab="data" aria-controls="sp-data">Import and export</button>
+        <button type="button" role="tab" id="st-about" data-tab="about" aria-controls="sp-about">About</button>
+      </div>
+      <div class="settings-body" id="settings-body">
+      <section role="tabpanel" id="sp-themes" aria-labelledby="st-themes" hidden>
+        <h3>Mode</h3>
+        <div class="theme-pick" role="radiogroup" aria-label="Mode"><button type="button" role="radio" data-mode="system"><span class="sw sw-system"></span>Match the system</button><button type="button" role="radio" data-mode="light"><span class="sw sw-light"></span>Light</button><button type="button" role="radio" data-mode="dark"><span class="sw sw-dark"></span>Dark</button></div>
+        <h3>Theme</h3>
+        <div class="theme-tiles" id="theme-tiles" role="radiogroup" aria-label="Theme"></div>
+        <div class="row"><button type="button" class="btn small" id="tiles-new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New theme</button><button type="button" class="btn small quiet" id="tiles-prompt">Copy AI prompt</button></div>
+        <p class="hint">A theme is a CSS text. Themes made for qui or shadcn/ui can be pasted in.</p>
+        <fieldset class="opts" id="vhs-opts">
+          <legend>VHS footage</legend>
+          <label class="check">Strength <select id="vhs-fx" data-vhs="fx"><option value="full">Full</option><option value="light">Light</option><option value="off">Off</option></select></label>
+          <label class="check"><input type="checkbox" id="vhs-noise" data-vhs="noise"> Static</label>
+          <label class="check"><input type="checkbox" id="vhs-hs" data-vhs="hs"> Head-switching lines along the bottom</label>
+          <label class="check"><input type="checkbox" id="vhs-scan" data-vhs="scan"> Scanlines</label>
+          <label class="check"><input type="checkbox" id="vhs-stamp" data-vhs="stamp"> Camcorder date stamp</label>
+        </fieldset>
+      </section>
+      <section role="tabpanel" id="sp-library" aria-labelledby="st-library" hidden>
+        <h3>Tabs</h3>
+        <p class="hint">Hiding a tab keeps what is in it.</p>
+        <div class="opts" id="col-toggles"></div>
+        <h3>Wall</h3>
+        <div class="opts"><label class="check"><input type="checkbox" id="wall-label-on"> Show the title under the middle cover</label></div>
+      </section>
+      <section role="tabpanel" id="sp-prices" aria-labelledby="st-prices" hidden>
+        <h3>Currency</h3>
+        <div class="opts"><label class="check">Show prices in <select id="money-cur"><option value="EUR">Euro (€)</option><option value="USD">US dollar ($)</option><option value="JPY">Japanese yen (¥)</option></select></label></div>
+        <p class="hint">Other currencies are converted at the European Central Bank's daily rate. <span id="money-rate"></span></p>
+        <h4>Current values</h4>
+        <p class="hint">With a PriceCharting subscription, values update once a day. Without one, import a PriceCharting export whenever you want fresh values.</p>
+        <div class="opts">
+          <label class="check key">PriceCharting API token <input type="password" data-key="pricecharting" id="key-pricecharting" autocomplete="off" spellcheck="false" placeholder="Paid subscription"></label>
+          <span class="hint" id="pc-status"></span>
+          <label class="check"><input type="checkbox" id="money-remind"> Remind me to update current values when they're older than <input type="number" id="money-remind-days" class="days" min="1" max="365" step="1"> days (only without a token)</label>
+        </div>
+      </section>
+      <section role="tabpanel" id="sp-covers" aria-labelledby="st-covers" hidden>
+        <h3>Lookups</h3>
+        <div class="opts"><label class="check"><input type="checkbox" id="auto-lookup"> Look up the cover and details when I add a title</label></div>
+        <div id="game-list"></div>
+        <div class="row"><button type="button" class="btn small" id="fill-covers"></button></div>
+        <p class="hint">Games: LaunchBox. Movies, series and consoles: Wikipedia, Wikidata, TVmaze. Music: MusicBrainz and the Cover Art Archive, or Deezer when those are busy. Books: Open Library. Graphic novels: Grand Comics Database, Open Library, AniList. Only titles are sent; games are matched on this computer.</p>
+        <h4>Movies and series</h4>
+        <p class="hint">TMDB has sharper posters, TheTVDB better series matches, OMDb the IMDb and Rotten Tomatoes ratings. Each needs your own key.</p>
+        <div class="opts sources keys">
+          <label class="check">TMDB <span class="tag key">Free key</span> <input type="password" data-key="tmdb" id="key-tmdb" placeholder="API key or read access token" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button type="button" class="btn small quiet" data-get-key="tmdb">Get a key</button><span class="hint" data-key-note="tmdb" aria-live="polite"></span></div>
+          <label class="check">OMDb <span class="tag key">Free key</span> <input type="password" data-key="omdb" id="key-omdb" placeholder="API key (free: 1,000 a day)" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button type="button" class="btn small quiet" data-get-key="omdb">Get a key</button><span class="hint" data-key-note="omdb" aria-live="polite"></span></div>
+          <label class="check">TheTVDB <span class="tag key">Key</span> <input type="password" data-key="tvdb" id="key-tvdb" placeholder="API key" autocomplete="off" spellcheck="false"><input type="password" class="pin" data-key="tvdbPin" id="key-tvdbPin" placeholder="PIN, if it needs one" aria-label="TheTVDB subscriber PIN" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button type="button" class="btn small quiet" data-get-key="tvdb">Get a key</button><span class="hint" data-key-note="tvdb" aria-live="polite"></span></div>
+        </div>
+        <div class="row"><button type="button" class="btn small" id="ratings-get"></button><span class="hint" id="ratings-note" aria-live="polite"></span></div>
+        <p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Metadata provided by TheTVDB (thetvdb.com). Ratings from OMDb (omdbapi.com).</p>
+      </section>
+      <section role="tabpanel" id="sp-barcodes" aria-labelledby="st-barcodes" hidden>
+        <h3>Services</h3>
+        <p class="hint">Asked in this order until one knows the code.</p>
+        <div class="opts sources">
+          <label class="check"><input type="checkbox" data-source="openlibrary"> Open Library <span class="tag free">Free</span> <span class="n">books and manga, by ISBN</span></label>
+          <label class="check"><input type="checkbox" data-source="googlebooks"> Google Books <span class="tag key">Free key</span> <input type="password" data-key="googlebooks" id="key-googlebooks" placeholder="Google API key (without one it's often over its daily limit)" autocomplete="off" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" data-source="musicbrainz"> MusicBrainz <span class="tag free">Free</span> <span class="n">music</span></label>
+          <label class="check"><input type="checkbox" data-source="pricecharting"> PriceCharting <span class="tag paid">Paid</span> <span class="n">games and consoles, with current value; uses the token under Prices</span></label>
+          <label class="check"><input type="checkbox" data-source="upcitemdb"> UPCitemdb <span class="tag free">Free</span> <span class="n">100 lookups a day; paid plans for more</span></label>
+          <label class="check"><input type="checkbox" data-source="upcdatabase"> UPC Database <span class="tag key">Free key</span> <input type="password" data-key="upcdatabase" id="key-upcdatabase" placeholder="Key from upcdatabase.org" autocomplete="off" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" data-source="goupc"> Go-UPC <span class="tag paid">Paid</span> <input type="password" data-key="goupc" id="key-goupc" placeholder="Key from go-upc.com" autocomplete="off" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" data-source="barcodelookup"> Barcode Lookup <span class="tag paid">Paid</span> <input type="password" data-key="barcodelookup" id="key-barcodelookup" placeholder="Key from barcodelookup.com" autocomplete="off" spellcheck="false"></label>
+        </div>
+      </section>
+      <section role="tabpanel" id="sp-data" aria-labelledby="st-data" hidden>
+        <h3>Import and export</h3>
+        <p class="hint" id="csv-hint">The zip holds everything, covers and photos included: use it to back up or move the collection. Import takes that zip, a CSV with at least a Title column, or an export from another collection app. Items already here are not added twice.</p>
+        <div class="row">
+          <button type="button" class="btn small" id="zip-export">Export everything with covers</button>
+          <button type="button" class="btn small" id="csv-export">Export as CSV</button>
+          <button type="button" class="btn small" id="csv-export-all">Export everything as CSV</button>
+          <label class="btn small" id="csv-import-label">Import…<input type="file" id="csv-import" accept=".csv,text/csv,.zip,.ged,.db" hidden></label>
+          <button type="button" class="btn small quiet" id="csv-example">Save an example CSV</button>
+          <button type="button" class="btn small quiet" id="csv-folder" hidden>Open the Exports folder</button>
+        </div>
+        <h3>Examples</h3>
+        <p class="hint">100 made-up items per tab with every field filled in. Removing them leaves your own items alone.</p>
+        <div class="row"><button type="button" class="btn small" id="examples-add">Add examples</button><button type="button" class="btn small quiet" id="examples-remove">Remove examples</button></div>
+      </section>
+      <section role="tabpanel" id="sp-about" aria-labelledby="st-about" hidden>
+        <div class="about"><img src="mark.png" alt="" width="64" height="64"><div><div class="about-name"><h3>Hakobune</h3><svg class="kanji" viewBox="0 0 1000 1000" role="img" aria-label="箱"><path d="M570 587H837V689H570ZM570 528V429H837V528ZM570 748H837V852H570ZM497 361V959H570V915H837V953H913V361ZM185 36C153 137 99 237 36 302C54 312 86 333 100 344C133 306 165 256 194 201H234C255 241 274 289 284 324H235V438H60V508H220C176 615 101 732 33 795C51 809 71 835 82 853C134 797 190 712 235 626V960H307V624C349 669 398 724 420 754L468 695C444 670 348 580 307 546V508H466V438H307V329L354 310C346 281 329 239 310 201H488V137H225C237 109 248 81 257 53ZM578 36C549 135 496 231 430 293C449 303 480 324 494 336C528 300 561 254 589 202H649C682 246 716 300 729 337L794 309C781 280 756 239 728 202H948V137H620C632 110 642 82 651 53Z"/></svg></div><p class="hint">Japanese for “box”.</p></div></div>
+        <p class="hint" id="about"></p>
+        <h4>New versions</h4>
+        <div class="opts"><label class="check"><input type="checkbox" id="updates-on"> Tell me when there's a new version</label></div>
+        <p class="hint">Once a day Hakobune reads the newest version number from zangetsu.space. Nothing about you or your library is sent, and nothing installs by itself.</p>
+        <div class="row"><button type="button" class="btn small" id="update-now">Check now</button><span class="hint" id="update-note" aria-live="polite"></span></div>
+      </section>
+      </div>
+    </div>
+  </form>
+</dialog>
+<div class="footage" aria-hidden="true">
+  <div class="ft-tint"></div><canvas class="ft-noise" id="ft-noise" width="320" height="200"></canvas><div class="ft-hs"><b></b><i></i><i></i><i></i></div><div class="ft-stamp" id="ft-stamp"></div>
+</div>
+<script src="app.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Hitsu with Docker Compose. Build the image first (see README.md), then: docker compose up -d
+services:
+  hitsu:
+    image: hitsu:0.1.0
+    container_name: hitsu
+    restart: unless-stopped
+    ports:
+      - "8550:8550"
+    volumes:
+      - ./data:/data
+    environment:
+      # names Hitsu may be reached by besides IP addresses and localhost, comma-separated
+      HITSU_HOSTS: ""

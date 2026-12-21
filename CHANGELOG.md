@@ -1,0 +1,15 @@
+# Changelog
+
+Hitsu, the self-hosted server for Hakobune. Its own version numbers, `0.x.y` like Hakobune's; each release names the
+Hakobune version it serves.
+
+## 0.1.0 pre-alpha (unreleased)
+
+Serves Hakobune 0.15.0 plus the shared core (Hakobune commit d44a6e8).
+
+### Added
+- One program that keeps a library in a data folder (the desktop app's library.json, covers and Backups) and serves
+  the Hakobune interface to browsers, with an API under `/api/v1` (docs/api.md).
+- Docker image (Alpine, about 20 MB, runs as user 1000) and a compose example.
+- Answers only to IP addresses, localhost and the names in `HITSU_HOSTS`; changes need the `X-Hitsu` header.
+- One library, no sign-in: home network only, or behind a login.
