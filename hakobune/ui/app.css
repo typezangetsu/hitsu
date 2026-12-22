@@ -990,3 +990,15 @@ body.view-wall.panel-open main { padding-right: 0; }
   :root:root:root:root:not([data-theme="vhs"]) .bar > .show { order: 4; } :root:root:root:root:not([data-theme="vhs"]) .shelf { flex-basis: calc(100% - 6rem); }
   :root:root:root:root[data-theme="vhs"] .bar > .show { order: 6; height: 1.75rem; margin-left: .25rem; } :root:root:root:root[data-theme="vhs"] .shelf { flex-basis: calc(100% - 6rem); }
 }
+
+/* ---- scores of others, your rating and how far you got: on posters, in Backlog and in the panel ---- */
+.score { display: inline-flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk { font: 700 .5625rem/1 var(--font); letter-spacing: 0; padding: .125rem .1875rem; border-radius: 2px; } .mk-imdb { background: #f5c518; color: #000; } .mk-tmdb { background: linear-gradient(90deg, #90cea1, #01b4e4); color: #0d253f; }
+.mk-rt { padding: 0; } .mk .i { display: block; width: .875rem; height: .875rem; stroke: none; } .fruit { fill: var(--fruit, #fa320a); } .leaf { fill: #00912d; } .mk-rt.low { --fruit: #7f9a2e; }
+.marks { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; color: #fff; font: 600 .6875rem/1.2 var(--font); letter-spacing: 0; text-transform: none; }
+.marks-t { display: flex; justify-content: space-between; padding: .3125rem; } .marks-t > * { padding: .1875rem .3125rem; border-radius: var(--small, 3px); background: rgba(0, 0, 0, .74); } .marks .mine { color: #ffc94d; }
+.prog { margin-left: auto; min-width: 1.1875rem; text-align: center; } .prog.done { background: #1c7a43; } .prog:is(.paused, .now) { font-size: .5625rem; line-height: .8125rem; }
+.prog.todo::before { content: ""; display: block; width: .5rem; height: .5rem; margin: .125rem auto .1875rem; border: 1.5px solid; border-radius: 50%; }
+.marks-b { display: flex; flex-wrap: wrap; gap: .1875rem .5rem; padding: .375rem; background: rgba(0, 0, 0, .74); }
+.line-t .line-s { display: flex; flex-wrap: wrap; gap: 0 .625rem; margin-top: .125rem; } .line-s .mine { font-style: normal; color: var(--gold, #b07810); font-weight: 600; }
+.scores { display: flex; flex-wrap: wrap; gap: .375rem 1rem; min-height: 1.75rem; align-items: center; font-size: .875rem; } .scores .mk { font-size: .6875rem; } .scores .mk .i { width: 1.125rem; height: 1.125rem; }

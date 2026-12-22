@@ -6,7 +6,7 @@ up for something new or changed, the last for fixes and packaging.
 
 ## 0.1.0 pre-alpha (unreleased)
 
-Serves Hakobune 0.15.0 plus the shared core (Hakobune commit bfe150b).
+Serves Hakobune 0.15.0 plus the shared core (Hakobune commit f936bbc).
 
 ### Added
 - One program that keeps a library in a data folder (the desktop app's library.json, covers and Backups) and serves

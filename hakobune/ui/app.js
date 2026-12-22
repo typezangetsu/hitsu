@@ -85,8 +85,9 @@ const COLLECTIONS = {
       { k: "status", label: "Status", options: ["", "To watch", "Watching", "Watched", "Dropped"], owned: true },
       { k: "rating", label: "My rating", type: "stars", owned: true },
       { k: "finishedOn", label: "Watched on", type: "date", owned: true },
-      { k: "imdb", label: "IMDb rating", short: "IMDb", type: "number", step: "0.1", max: 10 },
-      { k: "rt", label: "Rotten Tomatoes (%)", short: "RT", type: "number", max: 100 },
+      { k: "imdb", label: "IMDb rating", short: "IMDb", type: "number", fact: true },
+      { k: "rt", label: "Rotten Tomatoes (%)", short: "RT", type: "number", fact: true },
+      { k: "tmdb", label: "TMDB score (%)", short: "TMDB", type: "number", fact: true },
       { k: "season", label: "Season(s)" },
       { k: "year", label: "Year", type: "number" },
       { k: "format", label: "Format", options: ["", "4K UHD", "4K UHD + Blu-ray", "Blu-ray", "Blu-ray 3D", "DVD", "VHS", "LaserDisc"] },
@@ -107,7 +108,7 @@ const COLLECTIONS = {
       TAGS,
       { k: "notes", label: "Notes", type: "textarea", wide: true },
     ],
-    columns: ["title", "status", "rating", "imdb", "rt", "kind", "year", "format", "edition", "region", "condition", "price"],
+    columns: ["title", "status", "rating", "imdb", "rt", "tmdb", "kind", "year", "format", "edition", "region", "condition", "price"],
   },
   music: {
     label: "Music", one: "record", many: "records", sub: i => [i.artist, i.format].filter(Boolean).join(" · "),
@@ -207,7 +208,7 @@ for (const c of Object.values(COLLECTIONS)) c.fields.push(...SALE, ...LOAN);
 const EDITIONS = ["Standard", "Steelbook", "Collector's edition", "Limited edition", "Special edition", "Director's cut", "Extended edition", "Criterion Collection", "Arrow Video", "Slipcover"];
 const MAKERS = ["Sony", "Nintendo", "Microsoft", "Sega", "Atari", "NEC", "SNK", "Valve", "Panasonic", "Philips", "Bandai", "Analogue"];
 const label = (col, k) => (COLLECTIONS[col].fields.find(f => f.k === k) || { label: k === "added" ? "Recently added" : k === "profit" ? "Profit" : k === "made" ? "Profit made" : k === "reached" ? "Price watch" : k === "loan" ? "Who" : k === "loanOn" ? "Since" : k }).label;
-const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours", "imdb", "rt", "soldFor", "soldCosts", "made"]);
+const NUMERIC = new Set(["price", "value", "profit", "pages", "year", "discs", "rating", "hours", "imdb", "rt", "tmdb", "soldFor", "soldCosts", "made"]);
 // profit: what a copy is worth now against what was paid for it, when both are known
 const known = v => v !== "" && v != null && !isNaN(v);
 /* Money: every amount is kept in the currency it was entered or imported in (price + priceCur, value + valueCur)
@@ -596,8 +597,26 @@ function passes(i, skip) {                       // skip: the field whose own ti
 }
 const matchesSearch = i => { const q = ui.q.trim().toLowerCase(); return !q || COLLECTIONS[ui.col].fields.some(f => String(i[f.k] ?? "").toLowerCase().includes(q)) || Object.values(i.photoKinds || {}).some(k => k.toLowerCase().includes(q)); };
 const sortId = () => ui.col + (["sold", "loans"].includes(ui.shelf) ? "-" + ui.shelf : ""), sortKey = () => ui.sort[sortId()] || (ui.shelf === "sold" ? "soldOn" : ui.shelf === "loans" ? "dueOn" : "title");   // sold: the latest sale first; loans: what is due first
-const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "rating", "hours", "imdb", "rt"].includes(k) ? -1 : 1);          // newest and best first
-const publicRatings = i => [known(i.imdb) && `IMDb ${Number(i.imdb).toFixed(1)}`, known(i.rt) && `RT ${i.rt}%`].filter(Boolean).join(" · ");
+const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "rating", "hours", "imdb", "rt", "tmdb"].includes(k) ? -1 : 1);          // newest and best first
+/* Scores of others (IMDb, Rotten Tomatoes, TMDB) come from a lookup and are never typed: shown as they are, with a small mark
+   of whose they are. On a poster they sit along its bottom, with your own rating and how far you got along its top. */
+const SCORES = ["imdb", "rt", "tmdb"];
+const scoreText = (k, v) => k === "imdb" ? Number(v).toFixed(1) : `${v}%`;
+const scoreEls = i => SCORES.filter(k => known(i[k])).map(k => {
+  const name = { imdb: "IMDb", rt: "Rotten Tomatoes", tmdb: "TMDB" }[k], e = h("span", { className: "score", title: `${name}: ${scoreText(k, i[k])}` }), mark = h("b", { className: `mk mk-${k}` + (k === "rt" && i.rt < 60 ? " low" : "") });
+  if (k === "rt") { mark.append(icon("tomato")); mark.role = "img"; mark.ariaLabel = name; } else mark.textContent = name;
+  e.append(mark, scoreText(k, i[k])); return e;
+});
+function progressEl(i, colKey) {                 // done, under way, stopped or still to do; nothing without a status
+  const F = FLOW[colKey]; if (!F || !i.status || !isOwned(i)) return null;
+  const full = i.status === "Completed 100%", k = full || i.status === F.done ? "done" : i.status === F.now ? "now" : i.status === F.paused ? "paused" : i.status === F.wait ? "todo" : "dropped";
+  return h("span", { className: `prog ${k}`, title: i.status, role: "img", ariaLabel: i.status }, { done: full ? "✓ 100%" : "✓", now: "▶", paused: "❚❚", todo: "", dropped: "✕" }[k]);
+}
+function withMarks(cover, i, colKey) {           // the same cover element moves along between redraws, so its marks are renewed
+  cover.querySelector(".marks")?.remove(); const stars = known(i.rating) && !i.sold && h("span", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), prog = !i.sold && progressEl(i, colKey), scores = scoreEls(i);
+  if (stars || prog || scores.length) cover.append(h("span", { className: "marks" }, h("span", { className: "marks-t" }, stars, prog), scores.length && h("span", { className: "marks-b" }, ...scores)));
+  return cover;
+}
 const starsText = n => known(n) ? `★ ${n}` : "";
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }), byName = (a, b) => collator.compare(a, b);      // one for all: localeCompare sets itself up again on every call
 function visible() {
@@ -681,12 +700,12 @@ function render() {
   else if (view === "board") Board.draw(list);
   else if (grid) {
     place($("grid"), list.map(i => {
-      const t = i.title || "Untitled", sub = (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || ""), pub = publicRatings(i), stars = known(i.rating) ? starsText(i.rating) : "";
+      const t = i.title || "Untitled", sub = (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || "");
       const sold = i.sold && known(i.soldFor) ? "Sold for " + money(amountIn(i, "soldFor", shownCur(i)) ?? i.soldFor, shownCur(i)) : "";
       const loan = loanText(i);
-      return keep("card", i, [t, sub, sold, loan, isLate(i), stars, i.status, pub, i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
-        h("span", { className: "stand" }, coverAgain(i, old)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }),
-        sold && h("span", { className: "s r", textContent: sold }), loan && h("span", { className: "s r loan" + (isLate(i) ? " late" : ""), textContent: loan, title: loan }), !i.sold && (i.status || stars) && h("span", { className: "s r" }, stars && h("i", { textContent: stars }), i.status && ` ${i.status}`), pub && h("span", { className: "s r", textContent: pub })));
+      return keep("card", i, [t, sub, sold, loan, isLate(i), i.rating, i.status, ...SCORES.map(k => i[k]), i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
+        h("span", { className: "stand" }, withMarks(coverAgain(i, old), i, ui.col)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }),
+        sold && h("span", { className: "s r", textContent: sold }), loan && h("span", { className: "s r loan" + (isLate(i) ? " late" : ""), textContent: loan, title: loan })));
     }));
   } else if (view === "list") {
     const k = sortKey(), dir = dirOf(k);
@@ -697,7 +716,7 @@ function render() {
     place($("list-body"), list.map(i => {
       const cells = shown.map(c => {
         const cur = shownCur(i), v = valueOf(i, c, cur), cash = MONEY.has(c);
-        let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && c === "imdb" ? Number(v).toFixed(1) : known(v) && c === "rt" ? `${v}%` : (v ?? "");
+        let text = cash && known(v) ? (c === "profit" || c === "made" ? signed(v, cur) : plain(v, cur)) + (i.keepCur ? " " + cur : "") : c === "rating" ? starsText(v) : known(v) && SCORES.includes(c) ? scoreText(c, v) : (v ?? "");
         if (c === i.check) text = "⚠ " + text;
         return { textContent: String(text), title: c === i.check ? CHECK_TEXT[i.check] : String(text),
           className: [NUMERIC.has(c) ? "num" : "", (c === "profit" || c === "made") && v ? (v > 0 ? "gain" : "loss") : "", c === "reached" && v ? "gain" : "", c === "dueOn" && isLate(i) ? "loss" : "", c === i.check ? "check" : ""].join(" ").trim() };
@@ -1178,7 +1197,8 @@ function fieldEl(f, item) {
 const madeText = i => { const cur = shownCur(i), m = madeIn(i, cur); return m !== undefined ? `${m < 0 ? "Loss" : "Profit"} ${money(Math.abs(m), cur)}${known(i.soldCosts) ? " after costs" : ""}` : known(i.soldFor) ? "Enter what you paid to see the profit" : ""; };
 // the item's fields, and with more than one collection, which one it's in
 function panelFields(item) {
-  const out = fieldsFor(item).map(f => fieldEl(f, item));
+  const all = fieldsFor(item), out = all.filter(f => !f.fact).map(f => fieldEl(f, item)), facts = scoreEls(item);
+  if (facts.length) out.splice(all.filter(f => !f.fact).findIndex(f => f.k === "finishedOn") + 1 || 1, 0, h("div", { className: "field wide" }, h("span", { textContent: "Ratings" }), h("div", { className: "scores" }, ...facts)));
   if (lib.lists.length && isOwned(item)) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
     h("select", { name: "in-list" }, h("option", { value: "", textContent: "None" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name, selected: l.id === listOf(item) })))));
   if (ui.isNew) out.splice(1, 0, h("div", { id: "twin", className: "twin", hidden: true, role: "status" }));
@@ -1292,6 +1312,14 @@ $("form").addEventListener("input", e => {
   clearTimeout(editTimer); const title = f.k === "title" || editNow?.title;
   editNow = async () => { persist(); queueButton(item); if (title && hasPoster(item)) { await redrawPoster(item); persist(); } render(); }; editNow.title = title;
   editTimer = setTimeout(flushEdit, 350);
+});
+
+// another film's number: the ratings go with it, and those of the right one are fetched
+$("form").addEventListener("change", async e => {
+  const item = current(); if (e.target.name !== "imdbId" || !item) return;
+  const id = item.imdbId; for (const k of SCORES) { delete item[k]; if (item.filled) delete item.filled[k]; }
+  const r = /^tt\d+$/.test(id || "") ? await askRatings(item) : null; if (item.imdbId !== id) return;
+  putRatings(item, r); if (current() === item) refreshPanel(item); if (lib.movies.includes(item)) { persist(); render(); }
 });
 
 $("form").addEventListener("submit", e => {
@@ -1959,6 +1987,7 @@ async function addExamples() {
           else if (f.k === "year") item.year = 1975 + Math.floor(rnd() * 51);
           else if (f.k === "imdb") item.imdb = Math.round((9.2 - Math.pow(rnd(), 1.4) * 5) * 10) / 10;
           else if (f.k === "rt") { if (rnd() < .85) item.rt = 25 + Math.floor(Math.sqrt(rnd()) * 75); }
+          else if (f.k === "tmdb") item.tmdb = 45 + Math.floor(rnd() * 42);
           else if (f.k === "pages") item.pages = 120 + Math.floor(rnd() * 780);
           else if (f.k === "discs") item.discs = 1 + Math.floor(Math.pow(rnd(), 3) * 8);
         }
@@ -2496,10 +2525,10 @@ const Board = (() => {
   const act = (k, ic) => { const b = h("button", { type: "button", className: ic ? "icon" : "btn small", dataset: { do: k } }); if (ic) { b.title = b.ariaLabel = DO[k]; b.append(icon(ic)); } else b.textContent = DO[k]; return b; };
   function line(i, zone) {
     const col = COLLECTIONS[ui.col], F = FLOW[ui.col], paused = i.status === F.paused, sub = [paused && "Paused", col.sub(i), zone === "now" && known(i.hours) && `${i.hours} h played`].filter(Boolean).join(" · ");
-    return keep("line", i, [zone, zone === "next" ? i.next : "", i.title, sub, i.cover].join("\n"), old => h("div", { className: "line" + (paused ? " paused" : ""), dataset: { id: i.id } },
+    return keep("line", i, [zone, zone === "next" ? i.next : "", i.title, sub, i.cover, i.rating, ...SCORES.map(k => i[k])].join("\n"), old => h("div", { className: "line" + (paused ? " paused" : ""), dataset: { id: i.id } },
       zone === "next" && Object.assign(h("button", { type: "button", className: "grip", title: "Drag to change the order, or use the arrow keys", ariaLabel: `${i.title}, number ${i.next}. Move with the arrow keys` }), { innerHTML: '<svg class="i" aria-hidden="true"><use href="#i-grip"/></svg>' }),
       zone === "next" && h("span", { className: "nr", textContent: i.next }), coverAgain(i, old),
-      h("button", { type: "button", className: "line-t" }, h("b", { textContent: i.title || "Untitled" }), h("span", { textContent: sub })),
+      h("button", { type: "button", className: "line-t" }, h("b", { textContent: i.title || "Untitled" }), h("span", { textContent: sub }), (known(i.rating) || SCORES.some(k => known(i[k]))) && h("span", { className: "line-s" }, known(i.rating) && h("i", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), ...scoreEls(i))),
       ...(zone === "now" ? [act(paused ? "resume" : "finish")] : zone === "next" ? [act("start"), act("drop", "close")] : [act("add", "plus")])));
   }
   function draw(list) {
@@ -3483,7 +3512,7 @@ async function findComics(item) {
   return { list: list.filter(r => r.score >= .4).slice(0, 14), sure: top.length === 1 || books.length === top.length && top.length > 1 && top[0].known >= 4 * Math.max(1, top[1].known) };
 }
 /* Movies and series, with the user's own keys (Settings): TMDB, and TheTVDB, which is asked first for a series. Without
-   keys, or when they don't know the title, Wikipedia. Ratings of IMDb and Rotten Tomatoes come from OMDb, by IMDb number. */
+   keys, or when they don't know the title, Wikipedia. Ratings of IMDb and Rotten Tomatoes come from OMDb, by IMDb number, TMDB's own score from TMDB. */
 const enc = encodeURIComponent;
 function tmdb(path) {                            // the short key goes in the address, the long "read access token" in a header
   const k = ui.keys.tmdb, long = k.length > 40;
@@ -3523,7 +3552,7 @@ async function findTmdb(item, a) {
       r.more = async () => {
         const d = await tmdb(`${k}/${x.id}?append_to_response=external_ids${k === "tv" ? "" : ",credits"}`), s = k === "tv" && a.season && d.seasons?.find(s => s.season_number === a.season);
         Object.assign(r.fields, { director: two(k === "tv" ? (d.created_by || []).map(p => p.name) : (d.credits?.crew || []).filter(p => p.job === "Director").map(p => p.name)), studio: (k === "tv" && d.networks?.[0] || d.production_companies?.[0])?.name,
-          genre: two((d.genres || []).map(g => g.name)), imdbId: d.external_ids?.imdb_id || d.imdb_id });
+          genre: two((d.genres || []).map(g => g.name)), imdbId: d.external_ids?.imdb_id || d.imdb_id, tmdb: tmdbScore(d) });
         if (s) { if (s.poster_path) { r.spare = r.image; r.image = pic(s.poster_path, 780); } r.fields.year = Number(s.air_date?.slice(0, 4)) || r.fields.year; }
       };
       out.push(r);
@@ -3562,17 +3591,28 @@ async function findMovies(item, ahead) {
   }
   return { list: all.sort((x, y) => y.score - x.score).slice(0, 10), sure: false, trouble };
 }
-async function askRatings({ imdbId, title, year, kind }) {     // → { imdb, rt, imdbId }, or null when OMDb doesn't know it
-  if (!ui.keys.omdb || !(imdbId || (title && year))) return null;
-  const tv = kind && !/^Movie$|collection/i.test(kind), d = await ask(`https://www.omdbapi.com/?apikey=${enc(ui.keys.omdb)}&${imdbId ? `i=${enc(imdbId)}` : `t=${enc(title)}&y=${year}&type=${tv ? "series" : "movie"}`}`);
-  if (d.Response === "False" || (!imdbId && likeness(title, d.Title) !== 1)) return null;
-  const rt = d.Ratings?.find(r => r.Source === "Rotten Tomatoes")?.Value;
-  return { imdb: Number(d.imdbRating) || undefined, rt: rt ? parseInt(rt, 10) : undefined, imdbId: d.imdbID };
+// → { imdb, rt, tmdb, imdbId, trouble }: what OMDb and TMDB know, or null when neither does
+async function askRatings({ imdbId, title, year, kind }) {
+  const tv = kind && !/^Movie$|collection/i.test(kind), out = {};
+  if (ui.keys.omdb && (imdbId || (title && year))) try {
+    const d = await ask(`https://www.omdbapi.com/?apikey=${enc(ui.keys.omdb)}&${imdbId ? `i=${enc(imdbId)}` : `t=${enc(title)}&y=${year}&type=${tv ? "series" : "movie"}`}`);
+    if (d.Response !== "False" && (imdbId || likeness(title, d.Title) === 1)) {
+      const rt = d.Ratings?.find(r => r.Source === "Rotten Tomatoes")?.Value;
+      Object.assign(out, { imdb: Number(d.imdbRating) || undefined, rt: rt ? parseInt(rt, 10) : undefined, imdbId: d.imdbID });
+    }
+  } catch (e) { out.trouble = e; }
+  const id = imdbId || out.imdbId;
+  if (ui.keys.tmdb && id) try {
+    const d = await tmdb(`find/${enc(id)}?external_source=imdb_id`); out.tmdb = tmdbScore(d.movie_results?.[0] || d.tv_results?.[0]);
+  } catch (e) { out.trouble ||= e; }
+  return Object.keys(out).length ? out : null;
 }
+const tmdbScore = d => d?.vote_count > 0 && d.vote_average > 0 ? Math.round(d.vote_average * 10) : undefined;      // shown as a percentage, the way TMDB does
+// a new set of ratings takes the place of the old one; a service that didn't answer leaves its own as they were
+function putRatings(item, r) { let got = 0; for (const k of SCORES) if (known(r?.[k])) { item[k] = r[k]; got++; } return got; }
 const Ratings = (() => {                         // Settings → "Get ratings": for what's already in the library
   let on = false, stop = false;
-  const free = (i, k) => !known(i[k]) || i.filled?.[k] === i[k];                           // never over a typed one
-  const all = () => lib.movies.filter(i => i.title && !i.example), missing = () => all().filter(i => !known(i.imdb) && !known(i.rt));
+  const all = () => lib.movies.filter(i => i.title && !i.example), missing = () => all().filter(i => (ui.keys.omdb && !known(i.imdb) && !known(i.rt)) || (ui.keys.tmdb && !known(i.tmdb)));
   async function run() {
     if (on) { stop = true; return; }
     const todo = missing().length ? missing() : all(); on = true; stop = false; let n = 0, got = 0, why = "";
@@ -3585,17 +3625,16 @@ const Ratings = (() => {                         // Settings → "Get ratings": 
         if (!id) { const f = await findMovies(i); if (f.sure) { const r = f.list[0]; if (r.more) await r.more(); else await enrichWiki([r], "movies"); id = r.fields.imdbId; } }
         const r = await askRatings({ ...i, imdbId: id }); if (!r) continue;
         const was = i.filled || {}; if (!i.imdbId && r.imdbId) { i.imdbId = r.imdbId; was.imdbId = r.imdbId; }
-        for (const k of ["imdb", "rt"]) if (known(r[k]) && free(i, k)) { i[k] = r[k]; was[k] = r[k]; }
-        i.filled = was; if (known(r.imdb) || known(r.rt)) got++;
+        i.filled = was; if (putRatings(i, r)) got++; if (r.trouble) throw r.trouble;
         if (n % 10 === 0) persist();
-      } catch (e) { why = /limit/i.test(String(e.message || e)) ? "OMDb's limit for today is reached; the rest can follow tomorrow" : badKey(e) ? "OMDb didn't accept the key" : String(e.message || e).slice(0, 120); if (badKey(e)) break; }
+      } catch (e) { why = /limit/i.test(String(e.message || e)) ? "OMDb's limit for today is reached; the rest can follow tomorrow" : badKey(e) ? "A key wasn't accepted" : String(e.message || e).slice(0, 120); if (badKey(e) && !got) break; }
     }
     on = false; await persist(); render(); draw(); say([`Ratings for ${got} of ${todo.length}`, why].filter(Boolean).join(" · ") + ".");
   }
   function draw() {
     const b = $("ratings-get"), n = missing().length, m = all().length;
-    b.disabled = !on && (!ui.keys.omdb || !m); b.textContent = on ? "Stop" : n ? `Get ratings (${n})` : m ? `Update ratings (${m})` : "Get ratings";
-    if (!on) $("ratings-note").textContent = ui.keys.omdb ? "" : "Needs an OMDb key.";
+    const key = ui.keys.omdb || ui.keys.tmdb; b.disabled = !on && (!key || !m); b.textContent = on ? "Stop" : n ? `Get ratings (${n})` : m ? `Update ratings (${m})` : "Get ratings";
+    if (!on) $("ratings-note").textContent = key ? "" : "Needs an OMDb or TMDB key.";
   }
   return { run, draw };
 })();
@@ -3622,15 +3661,15 @@ async function fillFrom(item, r, colKey, picked) {
   if (r.more && !r.rich) await r.more().then(() => { r.rich = true; }, e => { r.busy = !!e.plain; });
   const before = item.filled || {}, now = {}, auto = k => k in before && item[k] === before[k];
   if (colKey === "movies") {
-    if (before.imdbId && r.fields.imdbId !== before.imdbId) for (const k of ["imdb", "rt", "imdbId"]) if (auto(k)) delete item[k];       // another film's ratings
-    const g = await askRatings({ title: r.title, year: r.year || r.fields.year, kind: r.fields.kind, imdbId: r.fields.imdbId || item.imdbId }).catch(() => null);
-    if (g) r = { ...r, fields: { ...r.fields, ...g } };
+    if (before.imdbId && r.fields.imdbId !== before.imdbId) for (const k of [...SCORES, "imdbId"]) if (k !== "imdbId" || auto(k)) delete item[k];       // another film's ratings
+    const g = await askRatings({ title: r.title, year: r.year || r.fields.year, kind: r.fields.kind, imdbId: (known(item.imdbId) && !auto("imdbId") && item.imdbId) || r.fields.imdbId || item.imdbId }).catch(() => null);
+    if (g) r = { ...r, fields: { ...r.fields, ...Object.fromEntries(Object.entries(g).filter(([, v]) => known(v))) } };
   }
   let filled = 0, cover = "";
   if (r.title && (picked || r.exact || likeness(colKey === "movies" ? wikiSaid(item).q : item.title, r.title) === 1)) item.title = r.title;
   for (const [k, v] of Object.entries(r.fields)) {
     if (v == null || v === "" || !COLLECTIONS[colKey].fields.some(f => f.k === k)) continue;
-    if (item[k] == null || item[k] === "" || auto(k)) { if (item[k] !== v) filled++; item[k] = v; now[k] = v; }
+    if (item[k] == null || item[k] === "" || auto(k) || SCORES.includes(k)) { if (item[k] !== v) filled++; item[k] = v; now[k] = v; }
   }
   if (r.fields.pcId) {                           // from PriceCharting: its values are in dollars, and the number keeps them up to date
     item.pcId ||= r.fields.pcId;
