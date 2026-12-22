@@ -716,7 +716,7 @@ function render() {
   }
   if (ui.shelf === "sold") {
     const list = items(), cur = ui.money.cur, sales = list.reduce((s, i) => s + (amountIn(i, "soldFor", cur) || 0), 0), both = list.map(i => madeIn(i, cur)).filter(v => v !== undefined), made = both.reduce((a, b) => a + b, 0);
-    $("count").textContent = list.length ? [`${list.length} sold`, sales && `${money(sales, cur)} in sales`, both.length && `${made >= 0 ? "profit" : "loss"} ${money(Math.abs(made), cur)} on ${both.length} with both prices`].filter(Boolean).join(" · ") : "";
+    $("count").textContent = list.length ? [`${list.length} sold`, sales && `${money(sales, cur)} in sales`, both.length && `${made >= 0 ? "profit" : "loss"} ${money(Math.abs(made), cur)}`].filter(Boolean).join(" · ") : "";
     return;
   }
   if (ui.shelf === "loans") {
@@ -727,7 +727,7 @@ function render() {
   const spent = sum(i => amountIn(i, "price", cur)), worth = sum(i => amountIn(i, "value", cur)), both = all.map(profitOf).filter(v => v !== undefined), profit = both.reduce((s, v) => s + v, 0);
   const unsure = all.filter(i => i.check).length;
   $("count").textContent = total ? [`${total} ${total === 1 ? col.one : col.many || col.label.toLowerCase()}`, spent && `${money(spent, cur)} spent`, worth && `worth ${money(worth, cur)} now`,
-    both.length && `${profit >= 0 ? "profit" : "loss"} ${money(Math.abs(profit), cur)} on ${both.length} with both prices`, unsure && `⚠ ${unsure} to check`].filter(Boolean).join(" · ") : "";
+    both.length && `${profit >= 0 ? "profit" : "loss"} ${money(Math.abs(profit), cur)}`, unsure && `⚠ ${unsure} to check`].filter(Boolean).join(" · ") : "";
 }
 function markCurrent() {
   for (const e of document.querySelectorAll("[data-id]")) e.setAttribute("aria-current", String(e.dataset.id === ui.sel));
@@ -2787,9 +2787,9 @@ function renderStats() {
   const high = Math.max(20 * rem, Math.min(34 * rem, free / rows)), cell = (wide - (cols - 1) * gap) / cols;
   Box.w = (cell - 2.25 * rem) / 1.15; Box.ww = (cell * Box.span + (Box.span - 1) * gap - 2.25 * rem) / 1.15; Box.h = (high - 4.25 * rem) / 1.15;
   $("stats").style.cssText = `--st-cols:${cols};--st-row:${high.toFixed(1)}px;--st-span:${Box.span}`; Box.drawn = main.clientWidth + "x" + main.clientHeight;
-  const madeTile = tile(total >= 0 ? "Profit made" : "Loss made", (total >= 0 ? "+" : "−") + m(Math.abs(total)), `on ${made.length} with both prices`, total >= 0 ? "pos" : "neg");
-  if (gone) { $("stats").innerHTML = `<div class="st-tiles">${tile("Sold", String(all.length), sales.length ? `${owned0(ui.col)} still in the collection` : "")}${tile("Sales", m(sumIn("soldFor")), `${all.filter(i => known(i.soldFor)).length} with a price`)}${tile("Selling costs", m(sumIn("soldCosts")), `${all.filter(i => known(i.soldCosts)).length} with costs`)}${madeTile}</div><div class="st-grid">${charts().join("")}</div><div class="st-tip" id="st-tip" hidden></div>`; return; }
-  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), [wish.length && `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}`, all.filter(isLent).length && `${all.filter(isLent).length} lent out`].filter(Boolean).join(" · "))}${tile("Spent", m(sumIn("price")), `${all.filter(i => known(i.price)).length} with a price`)}${tile("Worth now", m(sumIn("value")), `${all.filter(i => known(i.value)).length} with a current value`)}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), `on ${withBoth.length} with both prices${made.length && ui.list === "all" ? ` · sold: ${signed(roundIn(total, cur))}` : ""}`, profit >= 0 ? "pos" : "neg")}</div>
+  const madeTile = tile(total >= 0 ? "Profit made" : "Loss made", (total >= 0 ? "+" : "−") + m(Math.abs(total)), "", total >= 0 ? "pos" : "neg");
+  if (gone) { $("stats").innerHTML = `<div class="st-tiles">${tile("Sold", String(all.length), sales.length ? `${owned0(ui.col)} still in the collection` : "")}${tile("Sales", m(sumIn("soldFor")), "")}${tile("Selling costs", m(sumIn("soldCosts")), "")}${madeTile}</div><div class="st-grid">${charts().join("")}</div><div class="st-tip" id="st-tip" hidden></div>`; return; }
+  $("stats").innerHTML = `<div class="st-tiles">${tile(col.label, String(all.length), [wish.length && `${wish.length} on the wishlist${hit ? `, ${hit} at target` : ""}`, all.filter(isLent).length && `${all.filter(isLent).length} lent out`].filter(Boolean).join(" · "))}${tile("Spent", m(sumIn("price")), "")}${tile("Worth now", m(sumIn("value")), "")}${tile(profit >= 0 ? "Profit" : "Loss", (profit >= 0 ? "+" : "−") + m(Math.abs(profit)), made.length && ui.list === "all" ? `sold: ${signed(roundIn(total, cur))}` : "", profit >= 0 ? "pos" : "neg")}</div>
     <div class="st-grid">${charts().join("")}</div>
     <div class="st-tip" id="st-tip" hidden></div>`;
 }
