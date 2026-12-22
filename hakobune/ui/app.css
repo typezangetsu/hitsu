@@ -903,7 +903,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root[data-theme="vhs"] .shots button { border-radius: 0; background: #fff; box-shadow: var(--in); padding: 2px; } :root[data-theme="vhs"] .shot-pic { background: #fff; box-shadow: var(--in); padding: 2px; } :root:not([data-theme="vhs"]) .shots button { border-radius: var(--radius); }
 
 /* six tabs: the toolbar takes two tidy rows until one is wide enough. First the tabs, with Add at the end; then what's shown */
-@media (min-width: 76rem) and (max-width: 100rem) { :root:not([data-theme="vhs"]) .bar .seg { order: 2; margin-left: 0; } :root:not([data-theme="vhs"]) .shelf { margin-left: auto; } }
+@media (min-width: 76rem) { :root:not([data-theme="vhs"]) .bar .seg { order: 2; margin-left: 0; } :root:not([data-theme="vhs"]) .shelf { margin-left: auto; } }
 .panel-foot { flex-wrap: wrap; row-gap: .5rem; }
 
 /* ---- what a photo is of ---- */
@@ -1023,4 +1023,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 /* ---- what's shown (Collection, Wishlist, Loans, Sold) stands a little apart from the kinds of things; app.js looks whether
    they share a row (.beside) or not (.below) ---- */
 :root:not([data-theme="vhs"]) .bar.beside .shelf { padding-left: 2.25rem; }
-:root:root:root:root:not([data-theme="vhs"]) .bar.below .tabs { margin-bottom: .25rem; }
+:root:root:root:root:not([data-theme="vhs"]) .bar.below .tabs { margin-bottom: .25rem; } :root:not([data-theme="vhs"]) .bar.below .shelf { margin-left: 0; }
+
+/* ---- the name is as tall as the search box beside it (its capitals are .85 of the type size). On a phone it has a row without one ---- */
+@media (min-width: 34.01rem) { :root:not([data-theme="vhs"]) .bar::before { font-size: 2.4375rem; line-height: 2.5rem; height: 2.5rem; margin: -.1875rem .75rem -.1875rem -.1875rem; flex: none; position: relative; top: .15625rem; } }
