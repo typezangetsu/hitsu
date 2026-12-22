@@ -672,7 +672,7 @@ function render() {
 
   const grid = view === "grid", wall = view === "wall", stats = view === "stats";
   if (stats) { $("empty").hidden = true; renderStats(); }
-  $("grid").hidden = !grid || !list.length; $("list").hidden = view !== "list" || !list.length; $("wall").hidden = !wall || !list.length; $("board").hidden = view !== "board"; if (view === "board") $("empty").hidden = !empty;
+  $("grid").hidden = !grid || !list.length; $("list").hidden = view !== "list" || !list.length; $("wall").hidden = !wall || !list.length; $("board").hidden = view !== "board"; if (view === "board") { $("empty").hidden = !empty; $("board").hidden = empty; }   // nothing to line up yet: only the invitation to add something
   // the Wall fills the page edge to edge, but only when it's showing: an empty collection keeps the normal page, so
   // the "No games yet" message sits in the same place in every view
   document.body.classList.toggle("view-wall", !$("wall").hidden);
@@ -1742,6 +1742,7 @@ async function exPoster(title, ratio, rnd, marked = true) {
   for (const w of words) { g.fillText(w, W * .07, y, W * .86); y += W * .105; }
   g.font = `600 ${Math.round(W * .03)}px system-ui, sans-serif`; g.fillStyle = "rgba(255,255,255,.7)"; if (marked) g.fillText("EXAMPLE", W * .07, W * .09);
   const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .85));
+  c.width = c.height = 0;   // hands the picture's memory back now: iPhones allow a page only so much of it
   return new Uint8Array(await blob.arrayBuffer());
 }
 // An example's cover is a generated poster with its title painted on, so it's drawn again when the title changes. The
@@ -1873,11 +1874,16 @@ const EX_TOTAL = Object.keys(COLLECTIONS).reduce((n, c) => n + (EX_REAL[c]?.leng
 const EX_MONEY = { games: [6, 70], consoles: [45, 420], movies: [3, 45], music: [4, 60], books: [4, 35], comics: [3, 50] };
 async function addExamples() {
   const rnd = exRand(Date.now()), btn = $("examples-add"); btn.disabled = true;
+  // a few covers are stored at a time, and the library is saved along the way: a phone can drop the page at any moment,
+  // and whatever is there by then stays. An item goes in only once its cover is stored.
+  const under = new Set(); let failed = null, savedAt = 0;
+  const progress = () => { const t = `Adding examples… ${made}/${EX_TOTAL}`; btn.textContent = t; toast(t); };
   const pick = a => a[Math.floor(rnd() * a.length)], between = (a, b) => a + rnd() * (b - a);
   const dateBack = years => { const d = new Date(Date.now() - rnd() * years * 365 * 864e5); return d.toISOString().slice(0, 10); };
   const digits = n => Array.from({ length: n }, () => Math.floor(rnd() * 10)).join("");
-  let made = 0;
+  const list = intoList(); let made = 0;   // the list that was open when it started
   try {
+    progress();
     for (const colKey of Object.keys(COLLECTIONS)) {
       const col = COLLECTIONS[colKey], ratio = posterRatio(colKey), [lo, hi] = EX_MONEY[colKey];
       const real = EX_REAL[colKey], count = real ? real.length : 100;
@@ -1937,15 +1943,19 @@ async function addExamples() {
         if (n >= 75 && n < 78) Object.assign(item, { lentTo: pick(EX_FRIENDS), lentOn: dateBack(1), ...(n > 75 ? { dueOn: soon(n === 76 ? -9 : 20) } : {}) });
         if (n >= 78 && n < 80) { for (const k of [...NOT_MINE, "priceCur", "valueCur", "valueOn"]) delete item[k]; Object.assign(item, { borrowed: true, borrowedFrom: pick(EX_FRIENDS), borrowedOn: dateBack(1), dueOn: soon(12) }); }
         item.added = item.boughtOn || dateBack(2);
-        const name = `${item.id}.jpg`;
-        await Store.putCover(name, await exPoster(title, ratio, exRand(item.posterSeed)));
-        item.cover = name; putIn(item, wish || sold || item.borrowed ? "" : intoList()); lib[colKey].push(item); made++;
-        btn.textContent = `Adding examples… ${made}/${EX_TOTAL}`;
+        const name = `${item.id}.jpg`, bytes = await exPoster(title, ratio, exRand(item.posterSeed));
+        const one = Store.putCover(name, bytes).then(() => {
+          item.cover = name; putIn(item, wish || sold || item.borrowed ? "" : list); lib[colKey].push(item); made++; progress();
+        }).catch(e => { failed ??= e; }).finally(() => under.delete(one));
+        under.add(one); if (under.size >= 4) await Promise.race(under);
+        if (failed != null) throw failed;
+        if (made - savedAt >= 50) { savedAt = made; await persist(); render(); }
       }
     }
+    await Promise.all(under); if (failed != null) throw failed;
     for (const c of Object.keys(COLLECTIONS)) if (FLOW[c] && !queue(c).length) enqueue(lib[c].filter(i => waiting(i, c)).slice(0, 5), c);
     await persist(); render(); toast(`Added ${made} examples: real titles for games, films and books, made-up ones elsewhere; some on the wishlist, sold, lent out and borrowed`);
-  } catch (err) { await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
+  } catch (err) { await Promise.all(under); await persist(); render(); toast("Couldn't add all the examples: " + err, true); }
   finally { btn.disabled = false; btn.textContent = "Add examples to every tab"; }
 }
 async function removeExamples() {
@@ -2439,7 +2449,7 @@ const Board = (() => {
     for (const [k, l] of [["now", now], ["next", next], ["wait", wait]]) { $("lane-" + k + "-n").textContent = l.length || ""; place($("lane-" + k), l.map(i => line(i, k))); $("lane-" + k + "-none").hidden = l.length > 0; }
     const un = list.filter(i => !i.status).length, narrowed = filterCount() > 0 || ui.q.trim();
     $("lane-now-none").textContent = narrowed ? "Nothing here with these filters." : `Press Start in Up next, or set the status to ${F.now}.`;
-    $("lane-next-none").textContent = narrowed ? "Nothing here with these filters." : "Press + on the right to line something up, then drag it into order.";
+    $("lane-next-none").textContent = narrowed ? "Nothing here with these filters." : `Press + in ${F.wait} to line something up, then drag it into order.`;
     $("lane-wait-none").textContent = narrowed ? "Nothing here with these filters." : un ? `${un} ${un === 1 ? COLLECTIONS[ui.col].one + " has" : (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) + " have"} no status. Set it to ${F.wait} in the panel, or for many at once in the List.` : "Nothing waiting.";
     $("pick-btn").disabled = !list.some(i => waiting(i));
   }
