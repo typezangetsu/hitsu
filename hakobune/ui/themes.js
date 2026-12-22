@@ -1,11 +1,146 @@
-/* Themes that come with Hakobune, in the same CSS format as themes of your own (see theme.js).
-   Cyberpunk takes the colours of hollow.men. The others are qui's free themes (github.com/autobrr/qui, by autobrr),
-   their colour tokens only. */
+/* The themes that come with Hakobune, in the same CSS format as themes of your own (see theme.js): each could be written, or
+   copied and changed, in New theme. The first is the one a new install starts with. Hakobune and Cyberpunk take the colours of
+   hollow.men; Sumi, Yoru and Tsubaki started from Meridian, Nightwalker and Midnight Magenta, free themes of qui
+   (github.com/autobrr/qui, by autobrr). */
 const BUILT_THEMES = [
-  { id: "cyberpunk", css: "/* @name: Cyberpunk */\n:root {\n  --background: #07050c;\n  --foreground: #f3edc0;\n  --card: #0e0a15;\n  --popover: #0e0a15;\n  --sidebar: #07050c;\n  --primary: #fcee0a;\n  --primary-foreground: #07050c;\n  --secondary: #1a1424;\n  --muted: #15101e;\n  --muted-foreground: #a79f73;\n  --accent: #1d1628;\n  --border: rgba(252, 238, 10, .3);\n  --ring: #ff2bd6;\n  --destructive: #ff3b5c;\n  --success: #3dff8a;\n  --chart-1: #fcee0a;\n  --chart-2: #ff2bd6;\n  --chart-3: #7fe9ff;\n  --chart-4: #3dff8a;\n  --chart-5: #ffb020;\n  --radius: 0px;\n  --font-sans: \"Crystal Mono\", ui-monospace, monospace;\n}\n.dark {\n  --background: #07050c;\n}\n" },
-  { id: "qui-nightwalker", css: "/* @name: Nightwalker */\n:root {\n  --background: oklch(1.0000 0 0);\n  --foreground: oklch(0.2077 0.0398 265.7549);\n  --card: oklch(0.9842 0.0034 247.8575);\n  --card-foreground: oklch(0.2077 0.0398 265.7549);\n  --popover: oklch(1.0000 0 0);\n  --popover-foreground: oklch(0.2077 0.0398 265.7549);\n  --primary: oklch(0.6231 0.1880 259.8145);\n  --primary-foreground: oklch(0.9842 0.0034 247.8575);\n  --secondary: oklch(0.9683 0.0069 247.8956);\n  --secondary-foreground: oklch(0.2077 0.0398 265.7549);\n  --muted: oklch(0.9683 0.0069 247.8956);\n  --muted-foreground: oklch(0.5544 0.0407 257.4166);\n  --accent: oklch(0.9288 0.0126 255.5078);\n  --accent-foreground: oklch(0.2077 0.0398 265.7549);\n  --destructive: oklch(0.6368 0.2078 25.3313);\n  --destructive-foreground: oklch(0.9842 0.0034 247.8575);\n  --success: oklch(0.5021 0.1409 149.2138);\n  --warning: oklch(0.5169 0.1060 84.4286);\n  --info: oklch(0.5231 0.1880 259.8145);\n  --border: oklch(0.9288 0.0126 255.5078);\n  --input: oklch(0.9288 0.0126 255.5078);\n  --ring: oklch(0.6231 0.1880 259.8145);\n  --chart-2: oklch(0.6231 0.1880 259.8145);\n  --chart-3: oklch(0.6271 0.1699 149.2138);\n  --chart-4: oklch(0.8369 0.1644 84.4286);\n  --chart-5: oklch(0.6368 0.2078 25.3313);\n  --chart-1: oklch(0.6268 0.2325 303.9004);\n  --sidebar: oklch(0.9842 0.0034 247.8575);\n  --sidebar-foreground: oklch(0.2077 0.0398 265.7549);\n  --sidebar-primary: oklch(0.6231 0.1880 259.8145);\n  --sidebar-primary-foreground: oklch(0.9842 0.0034 247.8575);\n  --sidebar-accent: oklch(0.9288 0.0126 255.5078);\n  --sidebar-accent-foreground: oklch(0.2077 0.0398 265.7549);\n  --sidebar-border: oklch(0.9288 0.0126 255.5078);\n  --sidebar-ring: oklch(0.6231 0.1880 259.8145);\n  --radius: 0.25rem;\n}\n.dark {\n  --background: oklch(0.3121 0.0176 262.2397);\n  --foreground: oklch(0.9288 0.0126 255.5078);\n  --card: oklch(0.3473 0.0209 262.5870);\n  --card-foreground: oklch(0.9842 0.0034 247.8575);\n  --popover: oklch(0.3473 0.0209 262.5870);\n  --popover-foreground: oklch(0.9842 0.0034 247.8575);\n  --primary: oklch(0.6231 0.1880 259.8145);\n  --primary-foreground: oklch(0.9842 0.0034 247.8575);\n  --secondary: oklch(0.4078 0.0374 254.5503);\n  --secondary-foreground: oklch(0.9842 0.0034 247.8575);\n  --muted: oklch(0.4078 0.0374 254.5503);\n  --muted-foreground: oklch(0.7107 0.0351 256.7878);\n  --accent: oklch(0.4078 0.0374 254.5503);\n  --accent-foreground: oklch(0.9842 0.0034 247.8575);\n  --destructive: oklch(0.6368 0.2078 25.3313);\n  --destructive-foreground: oklch(0.9842 0.0034 247.8575);\n  --success: oklch(0.7671 0.1699 149.2138);\n  --warning: oklch(0.8369 0.1644 84.4286);\n  --info: oklch(0.7881 0.1074 259.8145);\n  --border: oklch(0.4078 0.0374 254.5503);\n  --input: oklch(0.4078 0.0374 254.5503);\n  --ring: oklch(0.6231 0.1880 259.8145);\n  --chart-2: oklch(0.6231 0.1880 259.8145);\n  --chart-3: oklch(0.6271 0.1699 149.2138);\n  --chart-4: oklch(0.8369 0.1644 84.4286);\n  --chart-5: oklch(0.6368 0.2078 25.3313);\n  --chart-1: oklch(0.6268 0.2325 303.9004);\n  --sidebar: oklch(0.3473 0.0209 262.5870);\n  --sidebar-foreground: oklch(0.9288 0.0126 255.5078);\n  --sidebar-primary: oklch(0.6231 0.1880 259.8145);\n  --sidebar-primary-foreground: oklch(0.9842 0.0034 247.8575);\n  --sidebar-accent: oklch(0.4455 0.0374 257.2808);\n  --sidebar-accent-foreground: oklch(0.9842 0.0034 247.8575);\n  --sidebar-border: oklch(0.4455 0.0374 257.2808);\n  --sidebar-ring: oklch(0.6231 0.1880 259.8145);\n  --radius: 0.25rem;\n}\n" },
-  { id: "qui-wave", css: "/* @name: Kanagawa Wave */\n:root {\n  --variation-blueish: oklch(0.5211 0.0862 261.4868);\n  --variation-pink: oklch(0.6931 0.1971 22.11);\n  --variation-green: oklch(0.6348 0.0504 175.42);\n  --variation-purple: oklch(0.638 0.087 301.7);\n  --variation-grayish: oklch(0.4558 0.0405 284.68);\n  --variation-orange: oklch(0.7907 0.1351 51.14);\n  --variation-color: var(--variation-blueish);\n  --background: oklch(0.9360 0.0625 101.5859);\n  --foreground: oklch(0.4519 0.0259 285.3160);\n  --card: oklch(0.9794 0.0291 98.4704);\n  --card-foreground: oklch(0.4519 0.0259 285.3160);\n  --popover: oklch(0.9794 0.0291 98.4704);\n  --popover-foreground: oklch(0.4519 0.0259 285.3160);\n  --primary: var(--variation-color);\n  --primary-foreground: oklch(0.9360 0.0625 101.5859);\n  --secondary: oklch(0.8683 0.0548 99.3676);\n  --secondary-foreground: oklch(0.4519 0.0259 285.3160);\n  --muted: oklch(0.8927 0.0596 99.0700);\n  --muted-foreground: oklch(0.6282 0.0133 101.6148);\n  --accent: var(--card);\n  --accent-foreground: var(--variation-color);\n  --destructive: oklch(0.5707 0.1715 16.4775);\n  --destructive-foreground: oklch(0.9360 0.0625 101.5859);\n  --success: oklch(0.4851 0.0889 128.2578);\n  --warning: oklch(0.4921 0.0702 102.4215);\n  --info: oklch(0.4911 0.0862 261.4868);\n  --border: oklch(0.8462 0.0576 99.7960);\n  --input: oklch(0.8462 0.0576 99.7960);\n  --ring: var(--variation-color);\n  --chart-1: var(--variation-color);\n  --chart-2: oklch(0.5951 0.0889 128.2578);\n  --chart-3: oklch(0.5421 0.0702 102.4215);\n  --chart-4: oklch(0.5707 0.1715 16.4775);\n  --chart-5: oklch(0.5846 0.1185 359.7673);\n  --sidebar: oklch(0.8927 0.0596 99.0700);\n  --sidebar-foreground: oklch(0.4519 0.0259 285.3160);\n  --sidebar-primary: var(--variation-color);\n  --sidebar-primary-foreground: oklch(0.9360 0.0625 101.5859);\n  --sidebar-accent: var(--variation-color);\n  --sidebar-accent-foreground: oklch(0.9360 0.0625 101.5859);\n  --sidebar-border: oklch(0.8462 0.0576 99.7960);\n  --sidebar-ring: var(--variation-color);\n  --radius: 0.5rem;\n}\n.dark {\n  --variation-blueish:  oklch(0.6937 0.0951 263.6569);\n  --variation-pink: oklch(0.671 0.1544 15.27);\n  --variation-green: oklch(0.7477 0.1125 128.36);\n  --variation-purple: oklch(0.638 0.087 301.7);\n  --variation-grayish: oklch(0.547 0.0122 100.99);\n  --variation-orange: oklch(0.7907 0.1351 51.14);\n  --variation-color: var(--variation-blueish);\n  --background: oklch(0.2433 0.0170 285.0635);\n  --foreground: oklch(0.8755 0.0391 99.0857);\n  --card: oklch(0.2907 0.0236 284.8400);\n  --card-foreground: oklch(0.8755 0.0391 99.0857);\n  --popover: oklch(0.2907 0.0236 284.8400);\n  --popover-foreground: oklch(0.8755 0.0391 99.0857);\n  --primary: var(--variation-color);\n  --primary-foreground: oklch(0.2433 0.0170 285.0635);\n  --secondary: oklch(0.3143 0.0467 257.4345);\n  --secondary-foreground: oklch(0.8755 0.0391 99.0857);\n  --muted: oklch(0.2907 0.0236 284.8400);\n  --muted-foreground: oklch(0.5470 0.0122 100.9907);\n  --accent: var(--card);\n  --accent-foreground: var(--variation-color);\n  --destructive: oklch(0.5594 0.1670 23.0867);\n  --destructive-foreground: oklch(0.8755 0.0391 99.0857);\n  --success: oklch(0.7477 0.1125 128.3621);\n  --warning: oklch(0.8332 0.0899 81.6438);\n  --info: oklch(0.6937 0.0951 263.6569);\n  --border: oklch(0.3396 0.0279 284.8179);\n  --input: oklch(0.3396 0.0279 284.8179);\n  --ring: var(--variation-color);\n  --chart-1: var(--variation-color);\n  --chart-2: oklch(0.7477 0.1125 128.3621);\n  --chart-3: oklch(0.8332 0.0899 81.6438);\n  --chart-4: oklch(0.5976 0.2269 27.6489);\n  --chart-5: oklch(0.6380 0.0870 301.6974);\n  --sidebar: oklch(0.2035 0.0139 285.1021);\n  --sidebar-foreground: oklch(0.5470 0.0122 100.9907);\n  --sidebar-primary: var(--variation-color);\n  --sidebar-primary-foreground: oklch(0.2433 0.0170 285.0635);\n  --sidebar-accent: var(--variation-color);\n  --sidebar-accent-foreground: oklch(0.2433 0.0170 285.0635);\n  --sidebar-border: oklch(0.3396 0.0279 284.8179);\n  --sidebar-ring: var(--variation-color);\n  --radius: 0.5rem;\n}\n" },
-  { id: "qui-kyle", css: "/* @name: Midnight Magenta */\n:root {\n  --background: oklch(1.0000 0 0);\n  --foreground: oklch(0.2050 0.0200 248.8302);\n  --card: oklch(0.9727 0.0017 247.8392);\n  --card-foreground: oklch(0.2050 0.0200 248.8302);\n  --popover: oklch(1.0000 0 0);\n  --popover-foreground: oklch(0.2050 0.0200 248.8302);\n  --primary: oklch(0.5432 0.2254 351.5646);\n  --primary-foreground: oklch(0.9727 0.0017 247.8392);\n  --secondary: oklch(0.7183 0.1348 223.9391);\n  --secondary-foreground: oklch(0.9727 0.0017 247.8392);\n  --muted: oklch(0.9727 0.0017 247.8392);\n  --muted-foreground: oklch(0.5510 0.0234 264.3637);\n  --accent: oklch(0.9190 0.0355 2.5087);\n  --accent-foreground: oklch(0.3809 0.1581 351.4527);\n  --destructive: oklch(0.5432 0.2254 351.5646);\n  --destructive-foreground: oklch(0.9727 0.0017 247.8392);\n  --success: oklch(0.4882 0.1535 145.0000);\n  --warning: oklch(0.5082 0.1052 80.0000);\n  --info: oklch(0.4983 0.0935 223.9391);\n  --border: oklch(0.9276 0.0058 264.5313);\n  --input: oklch(0.9276 0.0058 264.5313);\n  --ring: oklch(0.3809 0.1581 351.4527);\n  --chart-1: oklch(0.5432 0.2254 351.5646);\n  --chart-2: oklch(0.7183 0.1348 223.9391);\n  --chart-3: oklch(0.3809 0.1581 351.4527);\n  --chart-4: oklch(0.2517 0.0813 282.8833);\n  --chart-5: oklch(0.5510 0.0234 264.3637);\n  --sidebar: oklch(0.9727 0.0017 247.8392);\n  --sidebar-foreground: oklch(0.2050 0.0200 248.8302);\n  --sidebar-primary: oklch(0.5432 0.2254 351.5646);\n  --sidebar-primary-foreground: oklch(0.9727 0.0017 247.8392);\n  --sidebar-accent: oklch(0.9190 0.0355 2.5087);\n  --sidebar-accent-foreground: oklch(0.3809 0.1581 351.4527);\n  --sidebar-border: oklch(0.9276 0.0058 264.5313);\n  --sidebar-ring: oklch(0.3809 0.1581 351.4527);\n  --radius: 0.5rem;\n}\n.dark {\n  --background: oklch(0.2050 0.0200 248.8302);\n  --foreground: oklch(0.9727 0.0017 247.8392);\n  --card: oklch(0.2517 0.0813 282.8833);\n  --card-foreground: oklch(0.9727 0.0017 247.8392);\n  --popover: oklch(0.2050 0.0200 248.8302);\n  --popover-foreground: oklch(0.9727 0.0017 247.8392);\n  --primary: oklch(0.5432 0.2254 351.5646);\n  --primary-foreground: oklch(0.9727 0.0017 247.8392);\n  --secondary: oklch(0.7183 0.1348 223.9391);\n  --secondary-foreground: oklch(0.2050 0.0200 248.8302);\n  --muted: oklch(0.2517 0.0813 282.8833);\n  --muted-foreground: oklch(0.8656 0.0026 228.7892);\n  --accent: oklch(0.3809 0.1581 351.4527);\n  --accent-foreground: oklch(0.9727 0.0017 247.8392);\n  --destructive: oklch(0.5432 0.2254 351.5646);\n  --destructive-foreground: oklch(0.9727 0.0017 247.8392);\n  --success: oklch(0.7132 0.1581 145.0000);\n  --warning: oklch(0.7332 0.1125 80.0000);\n  --info: oklch(0.7183 0.1348 223.9391);\n  --border: oklch(0.2517 0.0813 282.8833);\n  --input: oklch(0.2517 0.0813 282.8833);\n  --ring: oklch(0.9190 0.0355 2.5087);\n  --chart-1: oklch(0.5432 0.2254 351.5646);\n  --chart-2: oklch(0.7183 0.1348 223.9391);\n  --chart-3: oklch(0.3809 0.1581 351.4527);\n  --chart-4: oklch(0.9190 0.0355 2.5087);\n  --chart-5: oklch(0.8656 0.0026 228.7892);\n  --sidebar: oklch(0.2050 0.0200 248.8302);\n  --sidebar-foreground: oklch(0.9727 0.0017 247.8392);\n  --sidebar-primary: oklch(0.5432 0.2254 351.5646);\n  --sidebar-primary-foreground: oklch(0.9727 0.0017 247.8392);\n  --sidebar-accent: oklch(0.3809 0.1581 351.4527);\n  --sidebar-accent-foreground: oklch(0.9727 0.0017 247.8392);\n  --sidebar-border: oklch(0.2517 0.0813 282.8833);\n  --sidebar-ring: oklch(0.9190 0.0355 2.5087);\n  --radius: 0.5rem;\n}\n" },
-  { id: "qui-meridian", css: "/* @name: Meridian */\n:root {\n  --background: oklch(0.9900 0 0);\n  --foreground: oklch(0.2050 0 0);\n  --card: oklch(1.0000 0 0);\n  --card-foreground: oklch(0.2050 0 0);\n  --popover: oklch(1.0000 0 0);\n  --popover-foreground: oklch(0.2050 0 0);\n  --primary: oklch(0.4900 0.2170 262.00);\n  --primary-foreground: oklch(1.0000 0 0);\n  --secondary: oklch(0.9550 0 0);\n  --secondary-foreground: oklch(0.2700 0 0);\n  --muted: oklch(0.9500 0 0);\n  --muted-foreground: oklch(0.5000 0 0);\n  --accent: oklch(0.9450 0.0260 262.00);\n  --accent-foreground: oklch(0.2050 0 0);\n  --destructive: oklch(0.5350 0.2180 27.00);\n  --destructive-foreground: oklch(1.0000 0 0);\n  --success: oklch(0.5000 0.1250 152.0000);\n  --warning: oklch(0.5300 0.1350 50.0000);\n  --info: oklch(0.5000 0.1850 262.0000);\n  --border: oklch(0.9200 0 0);\n  --input: oklch(0.8700 0 0);\n  --ring: oklch(0.4900 0.2170 262.00);\n  --chart-1: oklch(0.5000 0.1900 295.00);\n  --chart-2: oklch(0.5000 0.1850 262.00);\n  --chart-3: oklch(0.5000 0.1250 152.00);\n  --chart-4: oklch(0.5300 0.1350 50.00);\n  --chart-5: oklch(0.5350 0.1900 25.00);\n  --sidebar: oklch(0.9650 0 0);\n  --sidebar-foreground: oklch(0.2050 0 0);\n  --sidebar-primary: oklch(0.9250 0.0330 262.00);\n  --sidebar-primary-foreground: oklch(0.3300 0.1450 262.00);\n  --sidebar-accent: oklch(0.9350 0 0);\n  --sidebar-accent-foreground: oklch(0.2050 0 0);\n  --sidebar-border: oklch(0.9150 0 0);\n  --sidebar-ring: oklch(0.4900 0.2170 262.00);\n  --radius: 0.5rem;\n}\n.dark {\n  --background: oklch(0.1700 0 0);\n  --foreground: oklch(0.9300 0 0);\n  --card: oklch(0.2100 0 0);\n  --card-foreground: oklch(0.9300 0 0);\n  --popover: oklch(0.2400 0 0);\n  --popover-foreground: oklch(0.9300 0 0);\n  --primary: oklch(0.7200 0.1450 262.00);\n  --primary-foreground: oklch(0.1800 0.0200 262.00);\n  --secondary: oklch(0.2700 0 0);\n  --secondary-foreground: oklch(0.9300 0 0);\n  --muted: oklch(0.2550 0 0);\n  --muted-foreground: oklch(0.7100 0 0);\n  --accent: oklch(0.3100 0.0350 262.00);\n  --accent-foreground: oklch(0.9700 0 0);\n  --destructive: oklch(0.7550 0.1400 25.00);\n  --destructive-foreground: oklch(0.1800 0.0200 25.00);\n  --success: oklch(0.7800 0.1900 152.0000);\n  --warning: oklch(0.8000 0.1600 70.0000);\n  --info: oklch(0.7200 0.1450 262.0000);\n  --border: oklch(0.2750 0 0);\n  --input: oklch(0.3400 0 0);\n  --ring: oklch(0.7200 0.1450 262.00);\n  --chart-1: oklch(0.7400 0.1550 300.00);\n  --chart-2: oklch(0.7200 0.1450 262.00);\n  --chart-3: oklch(0.7800 0.1900 152.00);\n  --chart-4: oklch(0.8000 0.1600 70.00);\n  --chart-5: oklch(0.7550 0.1400 25.00);\n  --sidebar: oklch(0.2000 0 0);\n  --sidebar-foreground: oklch(0.9300 0 0);\n  --sidebar-primary: oklch(0.3000 0.0600 262.00);\n  --sidebar-primary-foreground: oklch(0.8900 0.0500 262.00);\n  --sidebar-accent: oklch(0.2550 0 0);\n  --sidebar-accent-foreground: oklch(0.9300 0 0);\n  --sidebar-border: oklch(0.2750 0 0);\n  --sidebar-ring: oklch(0.7200 0.1450 262.00);\n  --radius: 0.5rem;\n}\n" },
-  { id: "qui-napster", css: "/* @name: Napster */\n:root {\n  --background: oklch(0.78 0 0);\n  --foreground: oklch(0.15 0 0);\n  --card: oklch(1 0 0);\n  --card-foreground: oklch(0.15 0 0);\n  --popover: oklch(0.97 0 0);\n  --popover-foreground: oklch(0.15 0 0);\n  --primary: oklch(0.30 0.14 265);\n  --primary-foreground: oklch(1 0 0);\n  --secondary: oklch(0.78 0 0);\n  --secondary-foreground: oklch(0.15 0 0);\n  --muted: oklch(0.85 0 0);\n  --muted-foreground: oklch(0.45 0 0);\n  --accent: oklch(0.82 0.18 100);\n  --accent-foreground: oklch(0.15 0 0);\n  --destructive: oklch(0.55 0.22 27);\n  --destructive-foreground: oklch(1 0 0);\n  --success: oklch(0.3550 0.1116 145.0000);\n  --warning: oklch(0.3700 0.0769 100.0000);\n  --info: oklch(0.3000 0.1400 265.0000);\n  --border: oklch(0.65 0 0);\n  --input: oklch(0.78 0 0);\n  --ring: oklch(0.30 0.14 265);\n  --chart-1: oklch(0.30 0.14 265);\n  --chart-2: oklch(0.82 0.18 100);\n  --chart-3: oklch(0.55 0.15 145);\n  --chart-4: oklch(0.50 0.12 265);\n  --chart-5: oklch(0.55 0.18 27);\n  --chart-text-2: oklch(0.40 0.08 100);\n  --chart-text-3: oklch(0.39 0.12 145);\n  --chart-text-4: oklch(0.41 0.12 265);\n  --chart-text-5: oklch(0.425 0.17 27);\n  --sidebar: oklch(0.75 0 0);\n  --sidebar-foreground: oklch(0.15 0 0);\n  --sidebar-primary: oklch(0.30 0.14 265);\n  --sidebar-primary-foreground: oklch(1 0 0);\n  --sidebar-accent: oklch(0.30 0.14 265);\n  --sidebar-accent-foreground: oklch(1 0 0);\n  --sidebar-border: oklch(0.65 0 0);\n  --sidebar-ring: oklch(0.30 0.14 265);\n  --radius: 0rem;\n}\n.dark {\n  --background: oklch(0.78 0 0);\n  --foreground: oklch(0.15 0 0);\n  --card: oklch(1 0 0);\n  --card-foreground: oklch(0.15 0 0);\n  --popover: oklch(0.97 0 0);\n  --popover-foreground: oklch(0.15 0 0);\n  --primary: oklch(0.30 0.14 265);\n  --primary-foreground: oklch(1 0 0);\n  --secondary: oklch(0.78 0 0);\n  --secondary-foreground: oklch(0.15 0 0);\n  --muted: oklch(0.85 0 0);\n  --muted-foreground: oklch(0.45 0 0);\n  --accent: oklch(0.82 0.18 100);\n  --accent-foreground: oklch(0.15 0 0);\n  --destructive: oklch(0.55 0.22 27);\n  --destructive-foreground: oklch(1 0 0);\n  --success: oklch(0.3550 0.1116 145.0000);\n  --warning: oklch(0.3700 0.0769 100.0000);\n  --info: oklch(0.3000 0.1400 265.0000);\n  --border: oklch(0.65 0 0);\n  --input: oklch(0.78 0 0);\n  --ring: oklch(0.30 0.14 265);\n  --chart-1: oklch(0.30 0.14 265);\n  --chart-2: oklch(0.82 0.18 100);\n  --chart-3: oklch(0.55 0.15 145);\n  --chart-4: oklch(0.50 0.12 265);\n  --chart-5: oklch(0.55 0.18 27);\n  --chart-text-2: oklch(0.40 0.08 100);\n  --chart-text-3: oklch(0.39 0.12 145);\n  --chart-text-4: oklch(0.41 0.12 265);\n  --chart-text-5: oklch(0.425 0.17 27);\n  --sidebar: oklch(0.75 0 0);\n  --sidebar-foreground: oklch(0.15 0 0);\n  --sidebar-primary: oklch(0.30 0.14 265);\n  --sidebar-primary-foreground: oklch(1 0 0);\n  --sidebar-accent: oklch(0.30 0.14 265);\n  --sidebar-accent-foreground: oklch(1 0 0);\n  --sidebar-border: oklch(0.65 0 0);\n  --sidebar-ring: oklch(0.30 0.14 265);\n  --radius: 0rem;\n}\n" }
+  { id: "hakobune", css: `/* @name: Hakobune */
+:root {
+  --background: #07060d;
+  --foreground: #eef0ff;
+  --card: #0e0c17;
+  --sidebar: #07060d;
+  --primary: #a5b4ff;
+  --primary-foreground: #07060d;
+  --muted: rgba(160, 170, 255, .07);
+  --muted-foreground: #bcc3ea;
+  --accent: rgba(160, 170, 255, .13);
+  --border: rgba(160, 170, 255, .26);
+  --destructive: #ff5c7c;
+  --success: #3dff8a;
+  --chart-1: #a5b4ff;
+  --chart-2: #ff8ad8;
+  --chart-3: #2ccfb4;
+  --chart-4: #ffd98a;
+  --chart-5: #7fb8ff;
+  --radius: .375rem;
+  --iris: linear-gradient(115deg, #2ef2d0, #7fb8ff, #a99bff, #ff8ad8, #ffd98a, #2ef2d0, #7fb8ff, #a99bff, #ff8ad8, #ffd98a, #2ef2d0);
+}
+` },
+  { id: "washi", css: `/* @name: Washi */
+:root {
+  --background: #f5f0e6;
+  --foreground: #29241f;
+  --card: #fdfaf3;
+  --sidebar: #f5f0e6;
+  --primary: #34508f;
+  --primary-foreground: #ffffff;
+  --muted: rgba(70, 55, 35, .06);
+  --muted-foreground: #645a4e;
+  --accent: rgba(70, 55, 35, .1);
+  --border: rgba(70, 55, 35, .24);
+  --destructive: #b3261e;
+  --success: #2f6b3a;
+  --chart-1: #34508f;
+  --chart-2: #b04a2f;
+  --chart-3: #2f7d74;
+  --chart-4: #a87412;
+  --chart-5: #7d4a86;
+  --radius: .375rem;
+  --iris: linear-gradient(115deg, #1f6b66, #34508f, #6a4490, #a8324f, #96560c, #1f6b66, #34508f, #6a4490, #a8324f, #96560c, #1f6b66);
+  --on-iris: #ffffff;
+}
+` },
+  { id: "sumi", css: `/* @name: Sumi */
+:root {
+  --background: #111112;
+  --foreground: #e8e8ea;
+  --card: #19191b;
+  --sidebar: #111112;
+  --primary: #8fb4ff;
+  --primary-foreground: #0b0f18;
+  --muted: rgba(255, 255, 255, .06);
+  --muted-foreground: #a8a8ae;
+  --accent: rgba(255, 255, 255, .1);
+  --border: rgba(255, 255, 255, .15);
+  --destructive: #ff8078;
+  --success: #5fd68a;
+  --chart-1: #b79cff;
+  --chart-2: #8fb4ff;
+  --chart-3: #5fd68a;
+  --chart-4: #f0b04a;
+  --chart-5: #ff8078;
+  --radius: .375rem;
+  --iris: linear-gradient(115deg, #8fb4ff, #c4d6ff, #eceff6, #c4d6ff, #8fb4ff, #c4d6ff, #eceff6, #c4d6ff, #8fb4ff);
+}
+` },
+  { id: "yoru", css: `/* @name: Yoru */
+:root {
+  --background: #2a2f39;
+  --foreground: #e4eaf3;
+  --card: #323843;
+  --sidebar: #2a2f39;
+  --primary: #8ab6ff;
+  --primary-foreground: #111827;
+  --muted: rgba(150, 180, 230, .09);
+  --muted-foreground: #adb9cb;
+  --accent: rgba(150, 180, 230, .16);
+  --border: rgba(150, 180, 230, .28);
+  --destructive: #ff8b85;
+  --success: #6fdc98;
+  --chart-1: #c39bff;
+  --chart-2: #8ab6ff;
+  --chart-3: #6fdc98;
+  --chart-4: #f3c14e;
+  --chart-5: #ff8b85;
+  --radius: .375rem;
+  --iris: linear-gradient(115deg, #8ab6ff, #8ce0e6, #a4ecc4, #c7b4ff, #8ab6ff, #8ce0e6, #a4ecc4, #c7b4ff, #8ab6ff);
+}
+` },
+  { id: "tsubaki", css: `/* @name: Tsubaki */
+:root {
+  --background: #0e1a24;
+  --foreground: #f4f6f9;
+  --card: #17203a;
+  --sidebar: #0e1a24;
+  --primary: #ff7ab5;
+  --primary-foreground: #1c0714;
+  --muted: rgba(255, 140, 190, .08);
+  --muted-foreground: #c3ccd6;
+  --accent: rgba(255, 122, 181, .16);
+  --border: rgba(255, 150, 200, .27);
+  --destructive: #ff6b6b;
+  --success: #5fd08a;
+  --chart-1: #ff7ab5;
+  --chart-2: #4cc3e6;
+  --chart-3: #b06be0;
+  --chart-4: #ffc2dc;
+  --chart-5: #d5dbe2;
+  --radius: .375rem;
+  --iris: linear-gradient(115deg, #ff7ab5, #ffb3d3, #c9a6ff, #6fd0f0, #ff7ab5, #ffb3d3, #c9a6ff, #6fd0f0, #ff7ab5);
+}
+` },
+  { id: "cyberpunk", css: `/* @name: Cyberpunk */
+:root {
+  --background: #07050c;
+  --foreground: #f3edc0;
+  --card: #0e0a15;
+  --sidebar: #07050c;
+  --primary: #fcee0a;
+  --primary-foreground: #07050c;
+  --muted: #15101e;
+  --muted-foreground: #a79f73;
+  --accent: #1d1628;
+  --border: rgba(252, 238, 10, .3);
+  --ring: #ff2bd6;
+  --destructive: #ff3b5c;
+  --success: #3dff8a;
+  --chart-1: #fcee0a;
+  --chart-2: #ff2bd6;
+  --chart-3: #7fe9ff;
+  --chart-4: #3dff8a;
+  --chart-5: #ffb020;
+  --radius: 0px;
+  --iris: linear-gradient(115deg, #fcee0a, #ffb020, #ff5fdf, #7fe9ff, #fcee0a, #ffb020, #ff5fdf, #7fe9ff, #fcee0a);
+}
+` }
 ];

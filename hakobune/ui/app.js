@@ -321,7 +321,7 @@ const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf 
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, mode: ui.mode, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -867,7 +867,7 @@ const Wall = (() => {
     let rx = reach(vw / 2 / (px * z)) + 1, ry = reach(vh / 2 / (py * z)) + 1;
     if (g > 0) { rx = Math.min(80, Math.max(rx * (1 - g), arc(vw / 2) / px / (g > .5 ? .5 : 1)) + 2); ry = Math.min(60, Math.max(ry * (1 - g), arc(vh / 2) / py) + 2); }
     // the full picture only for the covers around the middle while the Wall rests; the rest small copies, in VHS washed out (see copyURL)
-    const look = vhsLook(), rest = !drag && !target && z === zt && z > .95;
+    const look = vhsLook(), rest = !drag && !pinch && !target && z === zt && z > .95;
     const sizeOf = (t, c) => (rest && c.d < 1.6 ? "-" : t.itemId === c.item.id && t.small?.slice(1) === look ? t.small[0] : "s") + look;
     const wc = { x: cam.x + cx, y: cam.y + cy };
     const j0 = Math.floor((wc.y - th / 2) / py - ry), j1 = Math.ceil((wc.y - th / 2) / py + ry);
@@ -926,7 +926,7 @@ const Wall = (() => {
     if (centerEl !== best) { centerEl?.classList.remove("center"); best?.classList.add("center"); centerEl = best; }
     // the light on the spotlight cover only while the Wall rests flat: during a spin or as a globe the middle cover
     // changes every few frames, and its fading sheen showed as white flicker
-    root.classList.toggle("moving", !!(drag || target || z !== zt));
+    root.classList.toggle("moving", !!(drag || pinch || target || z !== zt));
     root.classList.toggle("globe", g > .02);
     showLabel();
   }
@@ -934,7 +934,7 @@ const Wall = (() => {
   function showLabel() {
     // the title shows only for the cover resting in the spotlight: not on hover, not while the Wall moves or zooms,
     // and not while the side panel already shows it
-    const t = !ui.wallLabel || drag || target || z !== zt || z < .95 || ui.sel || ui.isNew ? null : centerEl;   // none on the globe
+    const t = !ui.wallLabel || drag || pinch || target || z !== zt || z < .95 || ui.sel || ui.isNew ? null : centerEl;   // none on the globe
     if (!t) { label.hidden = true; return; }
     const item = list.find(i => i.id === t.dataset.id); if (!item) { label.hidden = true; return; }
     label.querySelector("b").textContent = item.title || "Untitled";
@@ -963,8 +963,21 @@ const Wall = (() => {
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const moving = () => !!target;
 
+  // two fingers zoom, as the wheel does: apart toward one cover, together out to the globe. They also move the Wall along
+  const fingers = new Map(); let pinch = null;
+  const spread = () => { const [a, b] = [...fingers.values()]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   root.addEventListener("pointerdown", e => {
     if (e.button !== 0) return;
+    if (e.pointerType === "touch") {
+      if (e.isPrimary) { fingers.clear(); pinch = null; }              // a finger whose end was never told doesn't stay
+      if (fingers.size === 2) return;                                   // a third finger changes nothing
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) {
+        target = null; vel = { x: 0, y: 0 }; clearTimeout(wheelT); drag = null; pressEl = null; label.hidden = true; root.classList.add("dragging");
+        try { root.setPointerCapture(e.pointerId); } catch (_) {}
+        zt = z; pinch = { ...spread(), z }; draw(); return;
+      }
+    }
     const wasMoving = moving();
     target = null; vel = { x: 0, y: 0 }; clearTimeout(wheelT);
     try { root.setPointerCapture(e.pointerId); } catch (_) {}
@@ -976,6 +989,12 @@ const Wall = (() => {
     draw();
   });
   root.addEventListener("pointermove", e => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) {
+      if (!fingers.has(e.pointerId)) return;
+      const s = spread(), was = z; z = zt = Math.max(ZMIN, Math.min(ZMAX, pinch.z * s.d / pinch.d));
+      cam.x -= (s.x - pinch.x) / was; cam.y -= (s.y - pinch.y) / was; pinch.x = s.x; pinch.y = s.y; Footage.hold(); draw(); return;
+    }
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < (drag.touch ? 10 : 6)) return;   // hysteresis before it counts as a drag
@@ -985,6 +1004,12 @@ const Wall = (() => {
     draw();
   });
   const end = e => {
+    const mine = fingers.delete(e.pointerId);
+    if (pinch) {
+      if (!mine) return;
+      // the finger that stays drags on from where it is
+      const [[id, at]] = fingers; pinch = null; drag = { id, ...at, cam: { ...cam }, moved: true, stop: false, touch: true, hist: [{ ...at, t: e.timeStamp }] }; draw(); return;
+    }
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag, pressed = pressEl; drag = null; pressEl = null; root.classList.remove("dragging");
     if (d.moved) {
@@ -1009,6 +1034,7 @@ const Wall = (() => {
     zt = Math.max(ZMIN, Math.min(ZMAX, v));
     if (still.matches) { z = zt; draw(); } else kick();
   }
+  for (const k of ["gesturestart", "gesturechange"]) root.addEventListener(k, e => e.preventDefault());      // Safari would zoom the page as well
   root.addEventListener("wheel", e => {
     e.preventDefault();
     const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? vh : 1;
@@ -1413,7 +1439,7 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* ---------- appearance: a mode (system, light, dark) and a theme, put on by theme.js (the window's title bar follows) ---------- */
+/* ---------- appearance: a theme, put on by theme.js (the window's title bar follows) ---------- */
 function applyTheme() {
   const t = Look.apply(ui, Themes.draft), de = document.documentElement, fx = t === "vhs" && ui.vhs.fx !== "off";
   de.classList.toggle("fx-light", fx && ui.vhs.fx === "light");
@@ -1421,7 +1447,7 @@ function applyTheme() {
   for (const k of ["noise", "hs", "scan", "stamp"]) de.classList.toggle("fx-" + k, fx && !!ui.vhs[k]);
   $("static-btn").setAttribute("aria-pressed", String(!!ui.vhs.noise)); $("static-btn").title = ui.vhs.noise ? "Turn the static off" : "Turn the static on";
   Themes.show(); $("vhs-opts").hidden = ui.theme !== "vhs";
-  try { T?.window.getCurrentWindow().setTheme(t === "system" ? null : t === "vhs" ? "light" : t === "crystal" ? "dark" : t); } catch (e) {}
+  try { T?.window.getCurrentWindow().setTheme(t === "vhs" ? "light" : t); } catch (e) {}
   Footage.set(fx && !!ui.vhs.noise, fx && !!ui.vhs.hs, fx && !!ui.vhs.stamp); Wall.draw(); if (lib) bakeAhead(visible(), vhsLook());
 }
 const icon = name => { const b = h("span", {}); b.innerHTML = `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`; return b.firstChild; };
@@ -1429,23 +1455,18 @@ const icon = name => { const b = h("span", {}); b.innerHTML = `<svg class="i" ar
    written as CSS in a sheet at the side. While it's being written the whole app wears it; closing the sheet puts the
    saved look back. */
 const Themes = (() => {
-  const OURS = { crystal: "Crystal", standard: "Standard", vhs: "VHS" }, btn = $("theme-btn"), menu = $("theme-menu"), sheet = $("theme-sheet"), css = $("sheet-css"), nameIn = $("sheet-name"), note = $("sheet-note");
-  const own = id => ui.themes.find(t => t.id === id), cssOf = id => (Look.BUILT.find(t => t.id === id) || own(id))?.css, titleOf = id => OURS[id] || Look.nameOf(cssOf(id) || "") || "My theme";
-  const all = () => [...Object.keys(OURS), ...Look.BUILT.map(t => t.id), ...ui.themes.map(t => t.id)];
-  // themes with one look only (dark or light whatever the mode): choosing a mode there goes to Standard in that mode
-  const FIXED = ["vhs", "crystal", "cyberpunk", "qui-napster"], fixedNow = () => FIXED.includes(ui.theme) && self.draft === undefined;
+  const btn = $("theme-btn"), menu = $("theme-menu"), sheet = $("theme-sheet"), css = $("sheet-css"), nameIn = $("sheet-name"), note = $("sheet-note");
+  const own = id => ui.themes.find(t => t.id === id), cssOf = id => (Look.BUILT.find(t => t.id === id) || own(id) || Look.BUILT[0]).css, titleOf = id => Look.nameOf(cssOf(id)) || "My theme";
+  const all = () => [...Look.BUILT, ...ui.themes].map(t => t.id);
   const self = { draft: undefined }; let editing = null, typing = 0;
   const thumb = id => {
-    const b = h("span", {}); b.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-${["vhs", "crystal"].includes(id) ? id : "app"}"/></svg>`;
-    for (const [k, v] of Object.entries(Look.preview(cssOf(id) || "", ui.mode))) b.firstChild.style.setProperty(k, v); return b.firstChild;
+    const b = h("span", {}); b.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-app"/></svg>`;
+    for (const [k, v] of Object.entries(Look.preview(cssOf(id)))) b.firstChild.style.setProperty(k, v); return b.firstChild;
   };
   self.pick = id => { if (self.draft !== undefined) shut(); ui.theme = id; keepUi(); applyTheme(); };
-  const pickMode = m => { if (fixedNow()) ui.theme = "standard"; ui.mode = m; keepUi(); applyTheme(); };
   let drawn = "";
   self.show = () => {
-    const fixed = fixedNow();
-    for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-checked", String(!fixed && b.dataset.mode === ui.mode));
-    const sig = JSON.stringify([ui.mode, Look.night.matches, ui.themes]);
+    const sig = JSON.stringify([Look.night.matches, ui.themes]);
     if (sig !== drawn) {
       drawn = sig;
       $("theme-rows").replaceChildren(...all().map(id => { const b = h("button", { type: "button", className: "menu-row", dataset: { theme: id } }, thumb(id), h("span", { className: "menu-t", textContent: titleOf(id) }), icon("check")); b.setAttribute("role", "radio"); return b; }));
@@ -1474,50 +1495,24 @@ const Themes = (() => {
   });
   for (const box of [menu, $("sp-themes")]) box.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.mode) pickMode(b.dataset.mode); else if (b.dataset.theme) self.pick(b.dataset.theme); else if (b.dataset.edit) edit(b.dataset.edit);
+    if (b.dataset.theme) self.pick(b.dataset.theme); else if (b.dataset.edit) edit(b.dataset.edit);
     else if (b.dataset.remove) {
       if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Remove?"; b.addEventListener("blur", () => setTimeout(() => { if (b.isConnected) { drawn = ""; self.show(); } }), { once: true }); return; }
-      const id = b.dataset.remove; ui.themes = ui.themes.filter(t => t.id !== id); drawn = ""; self.pick(ui.theme === id ? "standard" : ui.theme);
+      const id = b.dataset.remove; ui.themes = ui.themes.filter(t => t.id !== id); drawn = ""; self.pick(ui.theme === id ? Look.BUILT[0].id : ui.theme);
     }
   });
   $("theme-new").addEventListener("click", () => edit(null)); $("tiles-new").addEventListener("click", () => edit(null));
   $("theme-all").addEventListener("click", () => { self.close(); openSettings("themes"); });
   // the sheet
-  const START = `/* @name: My theme */
-:root {
-  --background: #f4f4f5;
-  --foreground: #1c1c1e;
-  --card: #ffffff;
-  --muted: #ebebed;
-  --muted-foreground: #66666b;
-  --border: #dcdcdf;
-  --accent: #e2e2e5;
-  --primary: #0a66d6;
-  --primary-foreground: #ffffff;
-  --destructive: #c8102e;
-  --radius: 4px;
-}
-.dark {
-  --background: #161617;
-  --foreground: #e8e8ea;
-  --card: #1f1f21;
-  --muted: #28282b;
-  --muted-foreground: #a0a0a6;
-  --border: #333336;
-  --accent: #303034;
-  --primary: #4c9bff;
-  --primary-foreground: #0b0b0d;
-  --destructive: #ff6961;
-}
-`;
   function check() {
     const p = Look.read(css.value).problem; $("sheet-save").disabled = !!p; note.classList.toggle("warn", !!p);
-    note.textContent = p || (Look.weak(css.value, ui.mode) ? "The text is hard to read on the background or the panels." : "Previewing in the app.");
-    if (!p) note.classList.toggle("warn", Look.weak(css.value, ui.mode));
+    note.textContent = p || (Look.weak(css.value) ? "The text is hard to read on the background or the panels." : "Previewing in the app.");
+    if (!p) note.classList.toggle("warn", Look.weak(css.value));
   }
   function edit(id) {
     self.close(); if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel();
-    editing = id; css.value = id ? own(id).css : START; nameIn.value = id ? titleOf(id) : ""; $("sheet-title").textContent = id ? "Edit theme" : "New theme";
+    editing = id; css.value = id ? own(id).css : Look.withName(cssOf(ui.theme), "My theme");      // a new one starts as a copy of the theme you're wearing
+     nameIn.value = id ? titleOf(id) : ""; $("sheet-title").textContent = id ? "Edit theme" : "New theme";
     self.draft = css.value; sheet.inert = false; sheet.classList.add("open"); document.body.classList.add("sheet-open"); applyTheme(); check(); (id ? css : nameIn).focus(); css.setSelectionRange(0, 0); css.scrollTop = 0;
   }
   function shut() { clearTimeout(typing); self.draft = undefined; sheet.classList.remove("open"); sheet.inert = true; document.body.classList.remove("sheet-open"); }
@@ -1534,20 +1529,29 @@ const Themes = (() => {
     if (k < 0) ui.themes.push(t); else ui.themes[k] = t; self.pick(t.id); toast("Theme saved"); btn.focus();
   });
   $("sheet-cancel").addEventListener("click", self.cancel); $("sheet-close").addEventListener("click", self.cancel);
-  const PROMPT = `Write a custom theme for Hakobune, a desktop app that catalogues a collection of games, consoles, movies and books. Ask me how it should look if I haven't said. Then return the theme as one CSS text in one code block, with nothing else in the block.
+  const PROMPT = `Write a custom theme for Hakobune, an app that catalogues a collection of games, consoles, movies, music and books. Ask me how it should look if I haven't said. Then return the theme as one CSS text in one code block, with nothing else in the block.
 
 1. Start with a comment: /* @name: <Theme name> */
-2. Then a :root block for light mode and a .dark block for dark mode, setting these tokens. Any CSS colour works; a token left out keeps its default.
+2. Then one :root block setting these tokens. Any CSS colour works; a token left out follows from the others.
 - Surfaces: --background, --foreground, --card (panels and windows), --sidebar (the toolbar)
 - Quiet text and fills: --muted, --muted-foreground, --accent (hover and selected), --border
-- Buttons and selection: --primary, --primary-foreground, --destructive, --success
+- Buttons, links and lit corners: --primary (must be easy to read as text on --background and --card), --primary-foreground, --destructive, --success
+- Headings and the selected tab: --iris, a linear-gradient of colours that are each easy to read on --background, ending with the colour it starts with; --on-iris, the text on it
 - Charts: --chart-1 to --chart-5
-- Shape and type: --radius, --font-sans
+- Shape and type: --radius (0px for square), --font-sans, --head (headings), --caps (small capitals)
+- Light and texture: --lit (the glow of what's selected), --scan (the colour of the scanlines, transparent for none)
+Only if I ask for a theme that follows the system: put the light colours in :root and the dark ones in a .dark block.
 3. Optional rules after that, using only these selectors: .bar (toolbar), .tabs, .shelf, .seg (view buttons), .search, .btn, .btn.primary, .card, .cover, .list, .wall, .panel (details), .menu, .settings, .st-card (charts), .status (bottom line).
 
-Rules: no @import, no image-set(), no backslash escapes, and url() only with a data: address. Don't change the size or position of .wall or anything in it. Text must be easy to read in both modes.`;
+Rules: no @import, no image-set(), no backslash escapes, and url() only with a data: address. Don't change the size or position of .wall or anything in it. Text must be easy to read.`;
   const copy = async () => { try { await navigator.clipboard.writeText(PROMPT); toast("Prompt copied. Paste it into an AI chat, then paste the theme it writes into New theme."); } catch (e) { toast("Couldn't copy: " + (e.message || e), true); } };
   $("sheet-prompt").addEventListener("click", copy); $("tiles-prompt").addEventListener("click", copy);
+  // hidden: five quick taps on the mark in Settings, About put VHS on; any theme in the menu takes it off again
+  let taps = 0, last = 0;
+  $("about-mark").addEventListener("click", () => {
+    const now = Date.now(); taps = now - last < 600 ? taps + 1 : 1; last = now;
+    if (taps === 5) { taps = 0; self.pick("vhs"); toast("Be kind, rewind. The Theme button takes you back."); }
+  });
   Look.night.addEventListener("change", () => applyTheme());
   return self;
 })();
