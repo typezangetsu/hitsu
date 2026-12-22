@@ -1201,7 +1201,7 @@ const madeText = i => { const cur = shownCur(i), m = madeIn(i, cur); return m !=
 // the item's fields, and with more than one collection, which one it's in
 function panelFields(item) {
   const all = fieldsFor(item), out = all.filter(f => !f.fact).map(f => fieldEl(f, item)), facts = scoreEls(item);
-  if (facts.length) out.splice(all.filter(f => !f.fact).findIndex(f => f.k === "finishedOn") + 1 || 1, 0, h("div", { className: "field wide" }, h("span", { textContent: "Ratings" }), h("div", { className: "scores" }, ...facts)));
+  $("panel-scores").replaceChildren(...facts); $("panel-scores").hidden = !facts.length;       // right under the title
   if (lib.lists.length && isOwned(item)) out.splice(1, 0, h("label", { className: "field wide" }, h("span", { textContent: "Collection" }),
     h("select", { name: "in-list" }, h("option", { value: "", textContent: "None" }), ...lib.lists.map(l => h("option", { value: l.id, textContent: l.name, selected: l.id === listOf(item) })))));
   if (ui.isNew) out.splice(1, 0, h("div", { id: "twin", className: "twin", hidden: true, role: "status" }));
@@ -4135,7 +4135,8 @@ async function drawGameList() {                // Settings → Covers and detail
 // The toolbar wraps in narrow windows: keep --bar-h (the side panel's top) equal to its real height
 { const bar = document.querySelector(".bar"), root = document.documentElement;
   // Collection, Wishlist… sit beside the tabs when there's room for the gap between them, else on their own row
-  const tabs = bar.querySelector(".tabs"), shelf = bar.querySelector(".shelf"), apart = () => shelf.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom - 4;
+  const tabs = bar.querySelector(".tabs"), shelf = bar.querySelector(".shelf"), seg = bar.querySelector(".seg"), at = e => e.getBoundingClientRect();
+  const apart = () => at(shelf).top < at(tabs).bottom - 4 && at(seg).top < at(shelf).bottom - 4;      // nor may the views end up on a row of their own
   const fit = () => {
     bar.classList.remove("below"); bar.classList.add("beside"); if (!apart()) { bar.classList.remove("beside"); bar.classList.add("below"); }
     root.style.setProperty("--bar-h", bar.offsetHeight + "px");

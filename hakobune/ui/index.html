@@ -70,17 +70,20 @@
       <button type="button" class="icon" id="close" aria-label="Close (Esc)"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="panel-body" id="panel-body">
+    <div class="scores" id="panel-scores" role="group" aria-label="Ratings" hidden></div>
     <div class="cover-edit">
       <div class="cover big" id="cover-preview"></div>
+      <button type="button" class="icon" id="photo-clear" aria-label="Remove cover" title="Remove cover"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
       <div class="cover-actions">
+        <button type="button" class="btn small" id="lookup-btn">Look up online</button>
+        <button type="button" class="btn small" id="scan-btn">Scan a barcode…</button>
+        <button type="button" class="btn small quiet" id="add-many" hidden>Add many at once…</button><button type="button" class="btn small quiet" id="scan-many-btn" hidden>Scan many…</button>
         <label class="btn small">Choose cover…<input type="file" id="photo" accept="image/*" hidden></label>
-        <button type="button" class="btn small quiet" id="photo-clear">Remove cover</button>
-        <label class="btn small quiet" title="Pictures of your own copy: the back, the disc, the manual, a poster">Add photos…<span id="shots-n"></span><input type="file" id="shots-add" accept="image/*" multiple hidden></label>
+        <label class="btn small" title="Pictures of your own copy: the back, the disc, the manual, a poster">Add photos…<span id="shots-n"></span><input type="file" id="shots-add" accept="image/*" multiple hidden></label>
       </div>
     </div>
     <div class="shots" id="shots" aria-label="Photos" hidden></div>
     <div class="lookup" id="lookup">
-      <div class="row"><button type="button" class="btn small" id="lookup-btn">Look up online</button><button type="button" class="btn small" id="scan-btn">Scan a barcode…</button><button type="button" class="btn small quiet" id="add-many" hidden>Add many at once…</button><button type="button" class="btn small quiet" id="scan-many-btn" hidden>Scan many…</button></div>
       <span class="lookup-note" id="lookup-note" aria-live="polite"></span>
       <div class="lookup-results" id="lookup-results"></div>
       <div class="search-on" id="search-on" aria-label="Search for this item on">
