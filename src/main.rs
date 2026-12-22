@@ -23,6 +23,8 @@ use std::{
 };
 use tiny_http::{Header, Method, Request, Response, Server};
 
+/// Hitsu's own icon: the browser tab, and the home screen of a phone.
+static ICON: &[u8] = include_bytes!("icon.png");
 static UI: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/hakobune/ui");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The Hakobune version the interface and core in hakobune/ come from (tools/sync-hakobune.sh).
@@ -344,12 +346,16 @@ fn page(path: &str) -> Answer {
     if rel.split('/').any(|p| p.is_empty() || p == ".." || p.starts_with('.')) {
         return Answer::text(404, "not found");
     }
+    // browsers also ask for /favicon.ico by themselves; they go by the type, not the name
+    if rel == "icon.png" || rel == "favicon.ico" {
+        return Answer::bytes("image/png", ICON.to_vec()).with("Cache-Control", "public, max-age=86400");
+    }
     let Some(f) = UI.get_file(Path::new(rel)) else {
         return Answer::text(404, "not found");
     };
     let mut body = f.contents().to_vec();
     if rel == "index.html" {
-        let html = String::from_utf8_lossy(&body).replacen("<head>", &format!("<head>\n<meta name=\"hitsu\" content=\"{VERSION}\">\n<meta name=\"hakobune\" content=\"{}\">", HAKOBUNE.trim()), 1);
+        let html = String::from_utf8_lossy(&body).replacen("<head>", &format!("<head>\n<meta name=\"hitsu\" content=\"{VERSION}\">\n<meta name=\"hakobune\" content=\"{}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">", HAKOBUNE.trim()), 1);
         body = html.into_bytes();
     }
     // the desktop app's rules (tauri.conf.json), with the API next to the page in place of the app's own channels

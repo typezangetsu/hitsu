@@ -24,6 +24,7 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     const p = await open(), ev = (f, x) => p.evaluate(f, x);
     ok("the page knows it runs on Hitsu", await ev(() => /^\d+\.\d+\.\d+$/.test(H) && Store === Hitsu));
     ok("the page shows the Hakobune version it carries", await ev(() => $("version-t").textContent.startsWith(document.querySelector('meta[name="hakobune"]').content + " ")), await ev(() => $("version-t").textContent));
+    ok("the tab has Hitsu's icon", await ev(async () => { const l = document.querySelector('link[rel="icon"]'); if (!l) return "no link"; const i = new Image(); i.src = l.href; await i.decode(); return i.naturalWidth; }) === 128);
     ok("Settings says where the library lives", /^Saved in Hitsu \d+\.\d+\.\d+ \(127\.0\.0\.1:\d+\), in /.test(await ev(() => $("where").textContent)), await ev(() => $("where").textContent));
 
     // an item with a cover, saved to the server
