@@ -1,0 +1,64 @@
+# Publishes the Docker image ghcr.io/typezangetsu/hitsu (Intel/AMD and ARM) when a release is published: the release's
+# number and "latest". Started by hand it only builds and tests, nothing is published.
+name: Docker image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/typezangetsu/hitsu
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: amd64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: docker build -t hitsu .
+      - name: Start it and ask for its version
+        run: |
+          docker run -d --name hitsu -p 127.0.0.1:8550:8550 hitsu
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8550/api/v1/info | tee info.json
+      - name: Publish this processor's image
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          ARCH: ${{ matrix.arch }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          grep -q "\"version\":\"${TAG#v}\"" info.json || { echo "the program is not version ${TAG#v}"; exit 1; }
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker tag hitsu "$IMAGE:${TAG#v}-$ARCH"
+          docker push "$IMAGE:${TAG#v}-$ARCH"
+
+  publish:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Join both under the release's number and latest
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          v=${TAG#v}
+          docker buildx imagetools create -t "$IMAGE:$v" -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"

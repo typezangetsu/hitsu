@@ -1,7 +1,7 @@
-# Hitsu with Docker Compose. Build the image first (see README.md), then: docker compose up -d
+# Hitsu with Docker Compose: docker compose up -d. Update: docker compose pull && docker compose up -d
 services:
   hitsu:
-    image: hitsu:0.1.0
+    image: ghcr.io/typezangetsu/hitsu:latest
     container_name: hitsu
     restart: unless-stopped
     ports:

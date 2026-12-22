@@ -29,14 +29,29 @@ Coming: the desktop app connecting to Hitsu, then accounts and shared libraries.
 
 ### Docker
 
-Build the image from this repository, then start it with the example compose file:
+Save this as `compose.yaml` in a folder of its own:
+
+```yaml
+services:
+  hitsu:
+    image: ghcr.io/typezangetsu/hitsu:latest
+    container_name: hitsu
+    restart: unless-stopped
+    ports:
+      - "8550:8550"
+    volumes:
+      - ./data:/data
+    environment:
+      HITSU_HOSTS: ""   # names it's reached by besides IP addresses and localhost, comma-separated
+```
 
 ```sh
-git clone https://github.com/typezangetsu/hitsu.git
-cd hitsu
-docker build -t hitsu:0.1.0 .
+mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d
 ```
+
+To update: `docker compose pull && docker compose up -d`. The image runs on Intel/AMD and ARM (such as a Raspberry Pi with a
+64-bit system). To build it yourself: `docker build -t hitsu .` in this repository.
 
 Open `http://<the computer's address>:8550` in a browser. The library lives in `./data` (the `/data` volume). The
 container runs as user 1000; give that user the folder, or set `user:` in the compose file.

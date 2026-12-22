@@ -8,6 +8,7 @@ COPY src src
 RUN cargo build --release --locked
 
 FROM alpine:3
+LABEL org.opencontainers.image.source=https://github.com/typezangetsu/hitsu org.opencontainers.image.licenses=GPL-3.0-only
 RUN adduser -D -H -u 1000 hitsu && mkdir /data && chown hitsu:hitsu /data
 COPY --from=build /src/target/release/hitsu /usr/local/bin/hitsu
 USER hitsu

@@ -12,6 +12,7 @@ Serves Hakobune 0.16.0.
 - One program that keeps a library in a data folder (the desktop app's library.json, covers and Backups) and serves
   the Hakobune interface to browsers, with an API under `/api/v1` (docs/api.md).
 - Its own icon in the browser tab and on a phone's home screen.
-- Docker image (Alpine, about 20 MB, runs as user 1000) and a compose example.
+- Docker image `ghcr.io/typezangetsu/hitsu` for Intel/AMD and ARM (Alpine, about 20 MB, runs as user 1000) and a compose
+  example.
 - Answers only to IP addresses, localhost and the names in `HITSU_HOSTS`; changes need the `X-Hitsu` header.
 - One library, no sign-in: home network only, or behind a login.
