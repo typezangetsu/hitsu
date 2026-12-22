@@ -617,7 +617,7 @@ function progressEl(i, colKey) {                 // done, under way, stopped or 
 }
 function withMarks(cover, i, colKey) {           // the same cover element moves along between redraws, so its marks are renewed
   cover.querySelector(".marks")?.remove(); const stars = ui.marks.mine && known(i.rating) && !i.sold && h("span", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), prog = ui.marks.prog && !i.sold && progressEl(i, colKey), scores = scoreEls(i, SCORES.filter(k => ui.marks[k]));
-  if (stars || prog || scores.length) cover.append(h("span", { className: "marks" }, h("span", { className: "marks-t" }, stars, prog), scores.length && h("span", { className: "marks-b" }, ...scores)));
+  if (stars || prog || scores.length) cover.append(h("span", { className: "marks" }, h("span", { className: "marks-t" }, stars, prog), scores.length > 0 && h("span", { className: "marks-b" }, ...scores)));
   return cover;
 }
 const starsText = n => known(n) ? `★ ${n}` : "";
