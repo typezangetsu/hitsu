@@ -1,6 +1,6 @@
 [package]
 name = "hitsu"
-version = "0.1.0"
+version = "0.1.1"
 description = "Hitsu: the self-hosted server for Hakobune"
 edition = "2021"
 publish = false

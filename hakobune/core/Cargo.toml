@@ -1,6 +1,6 @@
 [package]
 name = "hakobune-core"
-version = "0.16.0"
+version = "0.16.1"
 description = "Hakobune's shared core: the data folder, the online look-ups, the game list and imports; used by the desktop app and by Hitsu"
 edition = "2021"
 publish = false

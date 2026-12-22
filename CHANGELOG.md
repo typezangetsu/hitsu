@@ -4,7 +4,9 @@ Hitsu, the self-hosted server for Hakobune. Its own version numbers, `0.x.y` lik
 Hakobune version it serves. `0.x.y` through pre-alpha and beta, `1.0.0` when it's ready for everyone: the middle number goes
 up for something new or changed, the last for fixes and packaging.
 
-## Unreleased
+## 0.1.1 pre-alpha (2026-12-22)
+
+Serves Hakobune 0.16.1.
 
 ### Fixed
 - From Hakobune: a small 0 no longer shows at the bottom of covers without scores.
