@@ -237,8 +237,7 @@
       <section role="tabpanel" id="sp-themes" aria-labelledby="st-themes" hidden>
         <h3>Theme</h3>
         <div class="theme-tiles" id="theme-tiles" role="radiogroup" aria-label="Theme"></div>
-        <div class="row"><button type="button" class="btn small" id="tiles-new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New theme</button><button type="button" class="btn small quiet" id="tiles-prompt">Copy AI prompt</button></div>
-        <p class="hint">A theme is a CSS text. Themes made for qui or shadcn/ui can be pasted in.</p>
+        <div class="row"><button type="button" class="btn small" id="tiles-new"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New theme</button></div>
         <fieldset class="opts" id="vhs-opts">
           <legend>VHS footage</legend>
           <label class="check">Strength <select id="vhs-fx" data-vhs="fx"><option value="full">Full</option><option value="light">Light</option><option value="off">Off</option></select></label>
@@ -254,6 +253,9 @@
         <div class="opts" id="col-toggles"></div>
         <h3>Wall</h3>
         <div class="opts"><label class="check"><input type="checkbox" id="wall-label-on"> Show the title under the middle cover</label></div>
+        <h4 id="marks-h">On posters and in Backlog</h4>
+        <div class="row marks-set" role="group" aria-labelledby="marks-h"><button type="button" class="btn small" data-mark="imdb">IMDb</button><button type="button" class="btn small" data-mark="rt">Rotten Tomatoes</button><button type="button" class="btn small" data-mark="tmdb">TMDB</button><button type="button" class="btn small" data-mark="mine">My rating</button><button type="button" class="btn small" data-mark="prog">Status</button></div>
+        <p class="hint">Click one to show or hide it. The side panel always shows them all.</p>
       </section>
       <section role="tabpanel" id="sp-prices" aria-labelledby="st-prices" hidden>
         <h3>Currency</h3>

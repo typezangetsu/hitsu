@@ -321,8 +321,9 @@ const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf 
              vhs: { fx: "full", noise: true, hs: true, scan: true, stamp: false, ...(pref.vhs || {}) }, hiddenCols: pref.hiddenCols || [],
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
+ui.marks = { imdb: true, rt: true, tmdb: true, mine: true, prog: true, ...(pref.marks || {}) };      // what posters and Backlog show
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -602,7 +603,8 @@ const dirOf = k => ui.dir[sortId()] || (["added", "soldOn", "soldFor", "made", "
    of whose they are. On a poster they sit along its bottom, with your own rating and how far you got along its top. */
 const SCORES = ["imdb", "rt", "tmdb"];
 const scoreText = (k, v) => k === "imdb" ? Number(v).toFixed(1) : `${v}%`;
-const scoreEls = i => SCORES.filter(k => known(i[k])).map(k => {
+const marksOn = () => Object.keys(ui.marks).filter(k => ui.marks[k]);
+const scoreEls = (i, ks = SCORES) => ks.filter(k => known(i[k])).map(k => {
   const name = { imdb: "IMDb", rt: "Rotten Tomatoes", tmdb: "TMDB" }[k], e = h("span", { className: "score", title: `${name}: ${scoreText(k, i[k])}` }), mark = h("b", { className: `mk mk-${k}` + (k === "rt" && i.rt < 60 ? " low" : "") });
   if (k === "rt") { mark.append(icon("tomato")); mark.role = "img"; mark.ariaLabel = name; } else mark.textContent = name;
   e.append(mark, scoreText(k, i[k])); return e;
@@ -613,7 +615,7 @@ function progressEl(i, colKey) {                 // done, under way, stopped or 
   return h("span", { className: `prog ${k}`, title: i.status, role: "img", ariaLabel: i.status }, { done: full ? "✓ 100%" : "✓", now: "▶", paused: "❚❚", todo: "", dropped: "✕" }[k]);
 }
 function withMarks(cover, i, colKey) {           // the same cover element moves along between redraws, so its marks are renewed
-  cover.querySelector(".marks")?.remove(); const stars = known(i.rating) && !i.sold && h("span", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), prog = !i.sold && progressEl(i, colKey), scores = scoreEls(i);
+  cover.querySelector(".marks")?.remove(); const stars = ui.marks.mine && known(i.rating) && !i.sold && h("span", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), prog = ui.marks.prog && !i.sold && progressEl(i, colKey), scores = scoreEls(i, SCORES.filter(k => ui.marks[k]));
   if (stars || prog || scores.length) cover.append(h("span", { className: "marks" }, h("span", { className: "marks-t" }, stars, prog), scores.length && h("span", { className: "marks-b" }, ...scores)));
   return cover;
 }
@@ -703,7 +705,7 @@ function render() {
       const t = i.title || "Untitled", sub = (i.check ? "⚠ " : "") + (reached(i) ? "✓ Target reached · " : "") + (col.sub(i) || "");
       const sold = i.sold && known(i.soldFor) ? "Sold for " + money(amountIn(i, "soldFor", shownCur(i)) ?? i.soldFor, shownCur(i)) : "";
       const loan = loanText(i);
-      return keep("card", i, [t, sub, sold, loan, isLate(i), i.rating, i.status, ...SCORES.map(k => i[k]), i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
+      return keep("card", i, [t, sub, sold, loan, isLate(i), i.rating, i.status, ...SCORES.map(k => i[k]), marksOn(), i.cover, i.check, !!i.sold].join("\n"), old => h("button", { type: "button", className: "card", dataset: { id: i.id } },
         h("span", { className: "stand" }, withMarks(coverAgain(i, old), i, ui.col)), h("span", { className: "t", textContent: t }), h("span", { className: "s", textContent: sub, title: i.check ? CHECK_TEXT[i.check] : "" }),
         sold && h("span", { className: "s r", textContent: sold }), loan && h("span", { className: "s r loan" + (isLate(i) ? " late" : ""), textContent: loan, title: loan })));
     }));
@@ -1603,7 +1605,7 @@ Only if I ask for a theme that follows the system: put the light colours in :roo
 
 Rules: no @import, no image-set(), no backslash escapes, and url() only with a data: address. Don't change the size or position of .wall or anything in it. Text must be easy to read.`;
   const copy = async () => { try { await navigator.clipboard.writeText(PROMPT); toast("Prompt copied. Paste it into an AI chat, then paste the theme it writes into New theme."); } catch (e) { toast("Couldn't copy: " + (e.message || e), true); } };
-  $("sheet-prompt").addEventListener("click", copy); $("tiles-prompt").addEventListener("click", copy);
+  $("sheet-prompt").addEventListener("click", copy);
   // hidden: five quick taps on the mark in Settings, About put VHS on; any theme in the menu takes it off again
   let taps = 0, last = 0;
   $("about-mark").addEventListener("click", () => {
@@ -1656,7 +1658,7 @@ function syncSettings() {
   applyTheme();
   for (const c of document.querySelectorAll("[data-vhs]")) { if (c.type === "checkbox") c.checked = !!ui.vhs[c.dataset.vhs]; else c.value = ui.vhs[c.dataset.vhs]; }
   $("wall-label-on").checked = ui.wallLabel;
-  $("auto-lookup").checked = ui.auto; drawGameList(); Ratings.draw();
+  drawMarkButtons(); $("auto-lookup").checked = ui.auto; drawGameList(); Ratings.draw();
   { const n = coverless().length; $("fill-covers").textContent = n ? `Fill in missing covers (${n})…` : "Every item has a cover"; $("fill-covers").disabled = !n; }
   const shown = Object.keys(COLLECTIONS).filter(k => !ui.hiddenCols.includes(k));
   $("col-toggles").replaceChildren(...Object.keys(COLLECTIONS).map(k => {
@@ -2525,10 +2527,10 @@ const Board = (() => {
   const act = (k, ic) => { const b = h("button", { type: "button", className: ic ? "icon" : "btn small", dataset: { do: k } }); if (ic) { b.title = b.ariaLabel = DO[k]; b.append(icon(ic)); } else b.textContent = DO[k]; return b; };
   function line(i, zone) {
     const col = COLLECTIONS[ui.col], F = FLOW[ui.col], paused = i.status === F.paused, sub = [paused && "Paused", col.sub(i), zone === "now" && known(i.hours) && `${i.hours} h played`].filter(Boolean).join(" · ");
-    return keep("line", i, [zone, zone === "next" ? i.next : "", i.title, sub, i.cover, i.rating, ...SCORES.map(k => i[k])].join("\n"), old => h("div", { className: "line" + (paused ? " paused" : ""), dataset: { id: i.id } },
+    return keep("line", i, [zone, zone === "next" ? i.next : "", i.title, sub, i.cover, i.rating, ...SCORES.map(k => i[k]), marksOn()].join("\n"), old => h("div", { className: "line" + (paused ? " paused" : ""), dataset: { id: i.id } },
       zone === "next" && Object.assign(h("button", { type: "button", className: "grip", title: "Drag to change the order, or use the arrow keys", ariaLabel: `${i.title}, number ${i.next}. Move with the arrow keys` }), { innerHTML: '<svg class="i" aria-hidden="true"><use href="#i-grip"/></svg>' }),
       zone === "next" && h("span", { className: "nr", textContent: i.next }), coverAgain(i, old),
-      h("button", { type: "button", className: "line-t" }, h("b", { textContent: i.title || "Untitled" }), h("span", { textContent: sub }), (known(i.rating) || SCORES.some(k => known(i[k]))) && h("span", { className: "line-s" }, known(i.rating) && h("i", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), ...scoreEls(i))),
+      h("button", { type: "button", className: "line-t" }, h("b", { textContent: i.title || "Untitled" }), h("span", { textContent: sub }), ((ui.marks.mine && known(i.rating)) || SCORES.some(k => ui.marks[k] && known(i[k]))) && h("span", { className: "line-s" }, ui.marks.mine && known(i.rating) && h("i", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), ...scoreEls(i, SCORES.filter(k => ui.marks[k])))),
       ...(zone === "now" ? [act(paused ? "resume" : "finish")] : zone === "next" ? [act("start"), act("drop", "close")] : [act("add", "plus")])));
   }
   function draw(list) {
@@ -4035,6 +4037,8 @@ $("add-many").addEventListener("click", () => Batch.addMany());
 $("scan-many-btn").addEventListener("click", () => Batch.scanMany());
 $("scan-more").addEventListener("click", () => { scanDlg.close(); Batch.scanMany(); });
 $("fill-covers").addEventListener("click", () => { settings.close(); Batch.fill(coverless()); });
+function drawMarkButtons() { for (const b of document.querySelectorAll("[data-mark]")) b.setAttribute("aria-pressed", String(ui.marks[b.dataset.mark])); }
+for (const b of document.querySelectorAll("[data-mark]")) b.addEventListener("click", () => { ui.marks[b.dataset.mark] = !ui.marks[b.dataset.mark]; keepUi(); drawMarkButtons(); render(); });
 $("auto-lookup").addEventListener("change", e => { ui.auto = e.target.checked; keepUi(); });
 $("bulk-lookup").addEventListener("click", () => Batch.fill(items().filter(i => ui.picked.has(i.id)).map(item => ({ colKey: ui.col, item }))));
 function offerCovers(added) {                  // after an import: added = [{ colKey, item }]

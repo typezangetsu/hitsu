@@ -911,9 +911,9 @@ body.view-wall.panel-open main { padding-right: 0; }
 .shot-group { display: grid; gap: .25rem; align-content: end; } .shot-group > span { font-size: .75rem; color: var(--ink2); } .shot-group > div { display: flex; flex-wrap: wrap; gap: .375rem; }
 .shot-label { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .5rem; } .shot-label > div { display: contents; } .shot-label form { flex: 0 1 10rem; display: flex; }
 .shot-label input { width: 100%; height: 1.75rem; padding: 0 .5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .8125rem; }
-.shot-label .btn[aria-pressed="true"], :root:not([data-theme="vhs"]) .shot-label .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-:root:not([data-theme="vhs"]) .shot-label .btn[aria-pressed="true"] { color: var(--on-accent); }
-:root[data-theme="vhs"] .shot-label .btn[aria-pressed="true"] { background: var(--face); color: var(--ink); box-shadow: var(--in); font-weight: 700; } :root[data-theme="vhs"] .shot-label input { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); font-size: 12px; }
+:is(.shot-label, .marks-set) .btn[aria-pressed="true"], :root:not([data-theme="vhs"]) :is(.shot-label, .marks-set) .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+:root:not([data-theme="vhs"]) :is(.shot-label, .marks-set) .btn[aria-pressed="true"] { color: var(--on-accent); }
+:root[data-theme="vhs"] :is(.shot-label, .marks-set) .btn[aria-pressed="true"] { background: var(--face); color: var(--ink); box-shadow: var(--in); font-weight: 700; } :root[data-theme="vhs"] .shot-label input { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); font-size: 12px; }
 :root:not([data-theme="vhs"]) .shot-label input { border-radius: var(--radius); }
 .card .s.loan { white-space: normal; } .card .s.loan.late, :root[data-theme] .card .s.loan.late { color: var(--danger); }
 
@@ -1002,3 +1002,4 @@ body.view-wall.panel-open main { padding-right: 0; }
 .marks-b { display: flex; flex-wrap: wrap; gap: .1875rem .5rem; padding: .375rem; background: rgba(0, 0, 0, .74); }
 .line-t .line-s { display: flex; flex-wrap: wrap; gap: 0 .625rem; margin-top: .125rem; } .line-s .mine { font-style: normal; color: var(--gold, #b07810); font-weight: 600; }
 .scores { display: flex; flex-wrap: wrap; gap: .375rem 1rem; min-height: 1.75rem; align-items: center; font-size: .875rem; } .scores .mk { font-size: .6875rem; } .scores .mk .i { width: 1.125rem; height: 1.125rem; }
+.marks-set { flex-wrap: wrap; gap: .375rem; } .marks-set .btn[aria-pressed="false"] { opacity: .6; text-decoration: line-through; }
