@@ -4,9 +4,9 @@ Hitsu, the self-hosted server for Hakobune. Its own version numbers, `0.x.y` lik
 Hakobune version it serves. `0.x.y` through pre-alpha and beta, `1.0.0` when it's ready for everyone: the middle number goes
 up for something new or changed, the last for fixes and packaging.
 
-## 0.1.0 pre-alpha (unreleased)
+## 0.1.0 pre-alpha (2026-12-22)
 
-Serves Hakobune 0.15.0 plus the shared core (Hakobune commit 712a38c).
+Serves Hakobune 0.16.0.
 
 ### Added
 - One program that keeps a library in a data folder (the desktop app's library.json, covers and Backups) and serves

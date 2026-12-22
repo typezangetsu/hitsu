@@ -27,18 +27,13 @@ Coming: the desktop app connecting to Hitsu, then accounts and shared libraries.
 
 ## Installation
 
-There are no ready-made downloads yet; both ways build it from this repository:
+### Docker
+
+Build the image from this repository, then start it with the example compose file:
 
 ```sh
 git clone https://github.com/typezangetsu/hitsu.git
 cd hitsu
-```
-
-### Docker
-
-Build the image, then start it with the example compose file:
-
-```sh
 docker build -t hitsu:0.1.0 .
 docker compose up -d
 ```
@@ -48,7 +43,10 @@ container runs as user 1000; give that user the folder, or set `user:` in the co
 
 ### As a program
 
-With Rust installed (rustup.rs), on Windows, macOS or Linux:
+Download the file for Windows, macOS or Linux from [Releases](https://github.com/typezangetsu/hitsu/releases) and start it. On
+macOS and Linux, allow it to run first with `chmod +x`. The files are not signed yet, so Windows and macOS ask before the first start.
+
+Or build it, with Rust installed (rustup.rs):
 
 ```sh
 cargo build --release
