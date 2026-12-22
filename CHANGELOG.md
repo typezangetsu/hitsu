@@ -1,7 +1,8 @@
 # Changelog
 
 Hitsu, the self-hosted server for Hakobune. Its own version numbers, `0.x.y` like Hakobune's; each release names the
-Hakobune version it serves.
+Hakobune version it serves. `0.x.y` through pre-alpha and beta, `1.0.0` when it's ready for everyone: the middle number goes
+up for something new or changed, the last for fixes and packaging.
 
 ## 0.1.0 pre-alpha (unreleased)
 

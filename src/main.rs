@@ -370,11 +370,11 @@ mod tests {
 
     #[test]
     fn only_known_names_are_answered() {
-        let h = hitsu(&["hitsu.hollow.men"]);
-        for ok in ["192.168.2.101:8550", "127.0.0.1", "localhost:8550", "[::1]:8550", "hitsu.hollow.men", "HITSU.hollow.men:443"] {
+        let h = hitsu(&["hitsu.example.com"]);
+        for ok in ["192.168.1.10:8550", "127.0.0.1", "localhost:8550", "[::1]:8550", "hitsu.example.com", "HITSU.example.com:443"] {
             assert!(host_allowed(&h, Some(ok)), "{ok}");
         }
-        for bad in ["evil.example", "evil.example:8550", "192.168.2.101.evil.example", ""] {
+        for bad in ["evil.example", "evil.example:8550", "192.168.1.10.evil.example", ""] {
             assert!(!host_allowed(&h, Some(bad)), "{bad}");
         }
         assert!(!host_allowed(&h, None));

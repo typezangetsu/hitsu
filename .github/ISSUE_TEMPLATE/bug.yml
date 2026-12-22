@@ -1,0 +1,15 @@
+name: Something's broken
+description: A bug, a crash, or something that looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    attributes: {label: What happened, description: "What you did, what you expected, what you got. A screenshot or the server's output helps a lot."}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Version, description: "Settings → About, e.g. Hitsu 0.1.0"}
+    validations: {required: true}
+  - type: dropdown
+    attributes: {label: How it runs, options: [Docker, Program on Linux, Program on Windows, Program on macOS]}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Browser, description: "And the reverse proxy, if there is one"}

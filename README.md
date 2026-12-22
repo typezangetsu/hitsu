@@ -1,14 +1,40 @@
-# Hitsu
+<img src="packaging/art/hitsu-header.png" alt="櫃 HITSU" width="100%">
 
-Hitsu (櫃, "chest") is the self-hosted server for Hakobune. It keeps a library on a computer at home and serves the
-Hakobune interface to any browser on your network. Its data folder is the same as the desktop app's (`library.json`,
-`covers/`, `Backups/`), so a library moves between the two either way: copy the folder.
+# Hitsu (櫃)
 
-**This is the first step (0.1.0).** It has one library and no sign-in. Anyone who can reach it can read and change the
-library, so keep it on your home network, or put it behind a reverse proxy that asks for a login. Accounts and sign-in
-come later; until then don't open it to the internet.
+The self-hosted server for [Hakobune](https://github.com/typezangetsu/hakobune), the catalogue for games, consoles, movies and
+TV, music, books and graphic novels. It keeps a library on a computer at home and serves the Hakobune interface to every
+browser on your network. For Docker, Windows, macOS and Linux.
 
-## Run it with Docker
+<p>
+	<img src="https://raw.githubusercontent.com/typezangetsu/hakobune/main/docs/screenshots/wall.png" width="32%" alt="Wall">
+	<img src="https://raw.githubusercontent.com/typezangetsu/hakobune/main/docs/screenshots/grid.png" width="32%" alt="Grid with an item open">
+	<img src="https://raw.githubusercontent.com/typezangetsu/hakobune/main/docs/screenshots/stats.png" width="32%" alt="Stats">
+</p>
+
+> **Hitsu is in pre-alpha and has no sign-in yet.** Anyone who can reach it can read and change the library. Keep it on
+> your home network, or put it behind a reverse proxy that asks for a login; don't open it to the internet.
+
+## Features
+
+- The whole Hakobune interface in a browser: look-ups, barcodes, all views, stats and themes
+- The same data folder as the desktop app (`library.json`, `covers/`, `Backups/`): copy the folder to move a library either way
+- One program with the interface built in, or a Docker image of about 20 MB that runs as user 1000
+- When two browsers save over each other, the replaced version is kept in `Backups`
+- Everything goes through a small [HTTP API](docs/api.md)
+
+Coming: the desktop app connecting to Hitsu, then accounts and shared libraries.
+
+## Installation
+
+There are no ready-made downloads yet; both ways build it from this repository:
+
+```sh
+git clone https://github.com/typezangetsu/hitsu.git
+cd hitsu
+```
+
+### Docker
 
 Build the image, then start it with the example compose file:
 
@@ -20,7 +46,7 @@ docker compose up -d
 Open `http://<the computer's address>:8550` in a browser. The library lives in `./data` (the `/data` volume). The
 container runs as user 1000; give that user the folder, or set `user:` in the compose file.
 
-## Run it as a program
+### As a program
 
 With Rust installed (rustup.rs), on Windows, macOS or Linux:
 
@@ -62,23 +88,19 @@ hitsu.example.com {
 - When two browsers save in between each other, the version that would be replaced is kept in `Backups` and the page
   says so, as the desktop app does with two windows. Merging changes from both sides comes next.
 
-## The API
+## Contributing
 
-Everything the interface does goes through a small HTTP API under `/api/v1`, described in
-[docs/api.md](docs/api.md). It will change until accounts arrive.
+Hitsu is in pre-alpha, so plenty will still change. Found something broken or odd? Open an [issue](../../issues) with what
+you did and the version from Settings → About. Ideas are welcome there too. Pull requests go against `main`; say what they
+change and how you checked it. How the code is laid out and how to run it: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Where the code comes from
+`hakobune/` is a copy of Hakobune's shared core and interface, pinned to one version; changes to those belong in the
+[Hakobune repository](https://github.com/typezangetsu/hakobune).
 
-Hitsu serves Hakobune's own interface and runs Hakobune's shared core: `hakobune/core` and `hakobune/ui` are a copy from
-the Hakobune repository, pinned to one Hakobune version (`hakobune/SOURCE`). After a Hakobune release:
-`tools/sync-hakobune.sh <Hakobune checkout> v<version>`, build, run the tests, commit. Change that code in Hakobune,
-never here.
-
-## Tests
-
-`cargo test`, then the server in a real browser (Playwright and Chromium):
-`node tools/test-hitsu.cjs target/release/hitsu`.
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-GPL-3.0-only, like Hakobune.
+Hitsu is free software under the [GNU General Public License v3.0](LICENSE), like Hakobune: you may use, study, change and
+share it, and anything you build from it and hand out must stay under the same license. The fonts in `hakobune/ui/fonts` keep
+their own licenses.
