@@ -4134,5 +4134,10 @@ async function drawGameList() {                // Settings → Covers and detail
 
 // The toolbar wraps in narrow windows: keep --bar-h (the side panel's top) equal to its real height
 { const bar = document.querySelector(".bar"), root = document.documentElement;
-  const fit = () => root.style.setProperty("--bar-h", bar.offsetHeight + "px");
-  if (bar && "ResizeObserver" in window) { new ResizeObserver(fit).observe(bar, { box: "border-box" }); new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["data-theme"] }); fit(); } }
+  // Collection, Wishlist… sit beside the tabs when there's room for the gap between them, else on their own row under a line
+  const tabs = bar.querySelector(".tabs"), shelf = bar.querySelector(".shelf"), apart = () => shelf.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom - 4;
+  const fit = () => {
+    bar.classList.remove("below"); bar.classList.add("beside"); if (!apart()) { bar.classList.remove("beside"); bar.classList.add("below"); }
+    root.style.setProperty("--bar-h", bar.offsetHeight + "px");
+  };
+  if (bar && "ResizeObserver" in window) { const seen = new ResizeObserver(fit); for (const e of [bar, tabs, shelf]) seen.observe(e, { box: "border-box" }); new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["data-theme"] }); fit(); } }

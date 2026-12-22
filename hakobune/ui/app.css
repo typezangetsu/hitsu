@@ -1020,3 +1020,8 @@ body.view-wall.panel-open main { padding-right: 0; }
 @media (prefers-reduced-motion: reduce) { .reel-cell { transition: opacity .2s; } .reel.landed::after { animation: none; } }
 @media (max-width: 60rem) { :root[data-theme="vhs"] .show { order: 5; } :root[data-theme="vhs"] .sort { order: 5; } }
 @media (max-width: 34rem) { #pick-start { flex: 1 0 100%; } .pick-dlg .row .grow { display: none; } .pick-dlg .row .btn:not(#pick-start) { flex: 1; } }
+
+/* ---- what's shown (Collection, Wishlist, Loans, Sold) stands apart from the kinds of things: a gap and a line between them, upright
+   when they share a row (.beside), across when they don't (.below); app.js looks which it is ---- */
+:root:not([data-theme="vhs"]) .bar.beside .shelf { position: relative; padding-left: 3rem; } :root:not([data-theme="vhs"]) .bar.beside .shelf::before { content: ""; position: absolute; left: 1.5rem; top: 25%; height: 50%; width: 1px; background: var(--ink3); }
+:root:root:root:root:not([data-theme="vhs"]) .bar.below .tabs { flex: 1 0 100%; box-shadow: 0 1px 0 var(--line); margin-bottom: .25rem; }
