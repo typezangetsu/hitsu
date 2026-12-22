@@ -662,10 +662,10 @@ function render() {
   for (const b of document.querySelectorAll(".shelf [data-shelf]")) b.setAttribute("aria-checked", String(b.dataset.shelf === (ui.shelf || "owned")));
   $("list-name").textContent = listName(ui.list);
   const wishN = lib[ui.col].filter(isWish).length, hits = lib[ui.col].filter(reached).length;
-  $("n-wish").textContent = wishN ? (hits ? `${wishN} · ${hits} ✓` : wishN) : "";
+  document.querySelector('[data-shelf="wish"]').title = wishN ? `${wishN} on the wishlist${hits ? `, ${hits} at or below target` : ""}` : "";
   // Sold shows once something has been sold, in any tab
-  const soldN = lib[ui.col].filter(isSold).length; $("n-sold").textContent = soldN || ""; $("shelf-sold").hidden = ui.shelf !== "sold" && !Object.keys(COLLECTIONS).some(c => lib[c].some(isSold));
-  const away = lib[ui.col].filter(onLoan), late = away.filter(isLate).length; $("n-loans").textContent = away.length ? (late ? `${away.length} · ${late} late` : away.length) : "";
+  const soldN = lib[ui.col].filter(isSold).length; $("shelf-sold").title = soldN ? `${soldN} sold` : "";$("shelf-sold").hidden = ui.shelf !== "sold" && !Object.keys(COLLECTIONS).some(c => lib[c].some(isSold));
+  const away = lib[ui.col].filter(onLoan), late = away.filter(isLate).length; document.querySelector('[data-shelf="loans"]').title = "Lent out and borrowed" + (away.length ? `: ${away.length}${late ? `, ${late} late` : ""}` : "");
   $("stats").hidden = view !== "stats";
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
@@ -4134,7 +4134,7 @@ async function drawGameList() {                // Settings → Covers and detail
 
 // The toolbar wraps in narrow windows: keep --bar-h (the side panel's top) equal to its real height
 { const bar = document.querySelector(".bar"), root = document.documentElement;
-  // Collection, Wishlist… sit beside the tabs when there's room for the gap between them, else on their own row under a line
+  // Collection, Wishlist… sit beside the tabs when there's room for the gap between them, else on their own row
   const tabs = bar.querySelector(".tabs"), shelf = bar.querySelector(".shelf"), apart = () => shelf.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom - 4;
   const fit = () => {
     bar.classList.remove("below"); bar.classList.add("beside"); if (!apart()) { bar.classList.remove("beside"); bar.classList.add("below"); }

@@ -64,8 +64,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .seg button[aria-checked="true"], .tool[aria-expanded="true"] { background: var(--fill2); color: var(--ink); }
 @media (hover: hover) { .tabs button:hover, .shelf button:hover, .seg button:hover, .tool:hover { color: var(--ink); } }
 .tool + .tool { margin-left: -.5rem; }
-.tabs .n, .shelf .n { color: var(--ink3); font-weight: 400; font-variant-numeric: tabular-nums; margin-left: .25rem; }
-.tabs .n:empty, .shelf .n:empty { display: none; }
+.tabs .n { color: var(--ink3); font-weight: 400; font-variant-numeric: tabular-nums; margin-left: .25rem; }
+.tabs .n:empty { display: none; }
 .search {
   flex: 1; min-width: 8rem; max-width: 24rem; height: 1.75rem; padding: 0 .625rem; border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--bg); font-size: .8125rem; outline-offset: -1px;
@@ -726,7 +726,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:not([data-theme="vhs"]) .shelf button.more { padding-inline: .375rem; }
 :root:not([data-theme="vhs"]) .tabs { counter-reset: tab -1; } :root:not([data-theme="vhs"]) .tabs button::before { counter-increment: tab; content: counter(tab, decimal-leading-zero) " "; color: var(--ink3); }
 :root:not([data-theme="vhs"]) .tabs button[hidden] { counter-increment: none; }
-:root:not([data-theme="vhs"]) :is(.tabs .n, .shelf .n) { letter-spacing: 0; }
+:root:not([data-theme="vhs"]) .tabs .n { letter-spacing: 0; }
 :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"], :root:not([data-theme="vhs"]) :is(.seg, .shelf) button[aria-checked="true"] { box-shadow: none; }
 :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"] { color: var(--ink); background: var(--iris) 0 100% / 300% 2px no-repeat; animation: iris-line 16s steps(160) infinite alternate; }
 :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"]::before { color: var(--accent); }
@@ -807,7 +807,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:not([data-theme="vhs"]) .lookup-results > button, :root:not([data-theme="vhs"]) .lookup-results .th { border-radius: var(--small); }
 .sale .fields { padding: 0; } .sale h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sale .hint.gain { color: #1a7f37; }
 :root[data-theme="dark"] .sale .hint.gain, :root:not([data-theme="vhs"]) .sale .hint.gain { color: #58b86a; }
-@media (max-width: 60rem) { :root[data-theme="vhs"] .shelf button { padding-inline: 5px; } :root[data-theme="vhs"] .shelf .n { margin-left: 0; } :root[data-theme="vhs"] .shelf #list-name { max-width: 6rem; } }
+@media (max-width: 60rem) { :root[data-theme="vhs"] .shelf button { padding-inline: 5px; } :root[data-theme="vhs"] .shelf #list-name { max-width: 6rem; } }
 
 /* ---- VHS and Crystal: the theme button, Settings with tabs, the theme menu and sheet ---- */
 :root[data-theme] :is(.seg, #theme-btn, #settings-btn) .i { display: none; }
@@ -904,7 +904,6 @@ body.view-wall.panel-open main { padding-right: 0; }
 
 /* six tabs: the toolbar takes two tidy rows until one is wide enough. First the tabs, with Add at the end; then what's shown */
 @media (min-width: 76rem) and (max-width: 100rem) { :root:not([data-theme="vhs"]) .bar .seg { order: 2; margin-left: 0; } :root:not([data-theme="vhs"]) .shelf { margin-left: auto; } }
-@media (min-width: 60.01rem) and (max-width: 68rem) { :root[data-theme="vhs"] .shelf .n { display: none; } }
 .panel-foot { flex-wrap: wrap; row-gap: .5rem; }
 
 /* ---- what a photo is of ---- */
@@ -919,7 +918,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 
 /* ---- narrower windows: the counts go before anything wraps ---- */
 @media (max-width: 92rem) { :root:not([data-theme="vhs"]) .tabs button:not([aria-selected="true"]) .n { display: none; } }
-@media (max-width: 56rem) { :root:not([data-theme="vhs"]) .tabs button:not([aria-selected="true"]) .n, :root:not([data-theme="vhs"]) .shelf .n { display: none; } }
+@media (max-width: 56rem) { :root:not([data-theme="vhs"]) .tabs button:not([aria-selected="true"]) .n { display: none; } }
 @media (min-width: 60.01rem) and (max-width: 80rem) { :root[data-theme="vhs"] .bar { grid-template-areas: "seg add theme gear static own own own" "q q q q q show sort ." "tabs tabs tabs tabs tabs tabs tabs tabs"; } :root[data-theme="vhs"] .shelf { margin-left: 1rem; } }
 
 /* ---- phones: every row of the toolbar is full, nothing hangs over to a line of its own. The type tabs share one line
@@ -1021,7 +1020,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 @media (max-width: 60rem) { :root[data-theme="vhs"] .show { order: 5; } :root[data-theme="vhs"] .sort { order: 5; } }
 @media (max-width: 34rem) { #pick-start { flex: 1 0 100%; } .pick-dlg .row .grow { display: none; } .pick-dlg .row .btn:not(#pick-start) { flex: 1; } }
 
-/* ---- what's shown (Collection, Wishlist, Loans, Sold) stands apart from the kinds of things: a gap and a line between them, upright
-   when they share a row (.beside), across when they don't (.below); app.js looks which it is ---- */
-:root:not([data-theme="vhs"]) .bar.beside .shelf { position: relative; padding-left: 3rem; } :root:not([data-theme="vhs"]) .bar.beside .shelf::before { content: ""; position: absolute; left: 1.5rem; top: 25%; height: 50%; width: 1px; background: var(--ink3); }
-:root:root:root:root:not([data-theme="vhs"]) .bar.below .tabs { flex: 1 0 100%; box-shadow: 0 1px 0 var(--line); margin-bottom: .25rem; }
+/* ---- what's shown (Collection, Wishlist, Loans, Sold) stands a little apart from the kinds of things; app.js looks whether
+   they share a row (.beside) or not (.below) ---- */
+:root:not([data-theme="vhs"]) .bar.beside .shelf { padding-left: 2.25rem; }
+:root:root:root:root:not([data-theme="vhs"]) .bar.below .tabs { margin-bottom: .25rem; }
