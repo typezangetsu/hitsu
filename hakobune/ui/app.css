@@ -792,7 +792,8 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:not([data-theme="vhs"]) .wall > .photo { background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent) 0 .75px, transparent 1px) 50% 50% / 14px 14px var(--bg); }
 :root:not([data-theme="vhs"]) .tile { border-radius: var(--radius); box-shadow: none; }
 :root:not([data-theme="vhs"]) .tile.center { box-shadow: 0 0 0 1px var(--accent), 0 0 44px var(--lit); }
-:root:not([data-theme="vhs"]) .wall-label { border-radius: var(--radius); background: var(--corners), var(--bg); background-repeat: no-repeat; box-shadow: 0 0 0 1px var(--line); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* the title under the middle cover is square in every theme */
+:root:not([data-theme="vhs"]) .wall-label { border-radius: 0; background: linear-gradient(var(--accent), var(--accent)) 0 0 / 10px 2px, linear-gradient(var(--accent), var(--accent)) 0 0 / 2px 10px, linear-gradient(var(--accent), var(--accent)) 100% 100% / 10px 2px, linear-gradient(var(--accent), var(--accent)) 100% 100% / 2px 10px, var(--bg); background-repeat: no-repeat; box-shadow: 0 0 0 1px var(--line); -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root:not([data-theme="vhs"]) .wall-label span { font-family: var(--caps); letter-spacing: .08em; text-transform: uppercase; }
 
 /* boxes: hairline with lit corners */
