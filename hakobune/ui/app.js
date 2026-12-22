@@ -838,7 +838,7 @@ const Wall = (() => {
       const img = h("img", { alt: "", draggable: false, src: u, className: look && u !== urls.get(want) ? "baked" : "" });
       try { await img.decode(); } catch (_) { return drop(); }
       if (t.cover !== want || t.small !== small) return;
-      t.img?.remove(); t.img = img; t.append(img); t.classList.remove("wait");
+      t.img?.remove(); t.img = img; t.append(img); t.classList.remove("wait"); photoSoon();
       if (noteShape(item, want, img)) kick();
     });
   }
@@ -853,6 +853,7 @@ const Wall = (() => {
   };
 
   function draw() {
+    unphoto();
     if (root.hidden || !list.length) { for (const t of live.values()) { t.style.display = "none"; spare.push(t); } live.clear(); label.hidden = true; return; }
     const n = list.length, cx = vw / 2, cy = vh / 2, flat = still.matches;
     // zooming in flattens the Wall (one cover, no shrinking); zooming out wraps it round a real sphere: every cover
@@ -928,7 +929,7 @@ const Wall = (() => {
     // changes every few frames, and its fading sheen showed as white flicker
     root.classList.toggle("moving", !!(drag || pinch || target || z !== zt));
     root.classList.toggle("globe", g > .02);
-    showLabel();
+    showLabel(); photoSoon();
   }
 
   function showLabel() {
@@ -962,6 +963,36 @@ const Wall = (() => {
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const moving = () => !!target;
+
+  // A browser forgets the drawn covers of a hidden tab and on the way back puts them in one by one, before the page can
+  // do anything: the globe, with a few hundred, flickered. So a globe at rest is also drawn into one picture that lies
+  // over the covers, looks the same, and comes back whole. It goes the moment anything moves.
+  const photo = h("canvas", { className: "photo", hidden: true }); photo.setAttribute("aria-hidden", "true"); root.append(photo);
+  let photoT = 0;
+  const unphoto = () => { clearTimeout(photoT); if (!photo.hidden) { photo.hidden = true; root.classList.remove("still"); } };
+  const photoSoon = () => { unphoto(); if (z < .6 && zt === z && !target && !drag && !pinch && !still.matches && !root.hidden) photoT = setTimeout(takePhoto, 350); };
+  function takePhoto() {
+    if (root.hidden || document.hidden || !live.size) return;
+    const tiles = [...live.values()].filter(t => !t.classList.contains("bare")), k = Math.min(3, devicePixelRatio || 1), g = photo.getContext("2d"), W = Math.round(vw * k), H2 = Math.round(vh * k);
+    if (!tiles.length) return;
+    if (tiles.some(t => !t.img)) return void (photoT = setTimeout(takePhoto, 350));     // covers still on their way
+    if (photo.width !== W || photo.height !== H2) { photo.width = W; photo.height = H2; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H2); }
+    const css = getComputedStyle(tiles[0]), corner = parseFloat(css.borderTopLeftRadius) || 0;
+    g.imageSmoothingQuality = "medium";
+    for (const t of tiles.sort((a, b) => a.style.zIndex - b.style.zIndex)) {
+      const w = parseFloat(t.style.width), hh = parseFloat(t.style.height), m = new DOMMatrix(t.style.transform);
+      const at = (x, y) => { const p = m.transformPoint(new DOMPoint(x, y)); return { x: p.x / p.w, y: p.y / p.w }; };
+      const o = at(0, 0), a = at(w, 0), b = at(0, hh), c = at(w, hh);  // small enough for slant alone; the middle of both ways
+      const ax = (a.x - o.x + c.x - b.x) / 2, ay = (a.y - o.y + c.y - b.y) / 2, bx = (b.x - o.x + c.x - a.x) / 2, by = (b.y - o.y + c.y - a.y) / 2;
+      const ox = (o.x + a.x + b.x + c.x) / 4 - (ax + bx) / 2, oy = (o.y + a.y + b.y + c.y) / 4 - (ay + by) / 2;
+      g.setTransform(k * ax / w, k * ay / w, k * bx / hh, k * by / hh, k * ox, k * oy);
+      g.globalAlpha = +t.style.opacity; g.save(); g.beginPath(); if (corner && g.roundRect) g.roundRect(0, 0, w, hh, corner); else g.rect(0, 0, w, hh); g.clip();
+      const i = t.img, s = Math.max(w / i.naturalWidth, hh / i.naturalHeight), sw = w / s, sh = hh / s;
+      g.drawImage(i, (i.naturalWidth - sw) / 2, (i.naturalHeight - sh) / 2, sw, sh, 0, 0, w, hh);
+      g.restore();
+    }
+    photo.hidden = false; root.classList.add("still");                 // a cover that is only its title lies above it (app.css)
+  }
 
   // two fingers zoom, as the wheel does: apart toward one cover, together out to the globe. They also move the Wall along
   const fingers = new Map(); let pinch = null;
