@@ -58,7 +58,7 @@ container runs as user 1000; give that user the folder, or set `user:` in the co
 
 ### As a program
 
-Download the file for Windows, macOS or Linux from [Releases](https://github.com/typezangetsu/hitsu/releases) and start it. On
+Download the file for Windows, macOS (Apple silicon) or Linux from [Releases](https://github.com/typezangetsu/hitsu/releases) and start it. On
 macOS and Linux, allow it to run first with `chmod +x`. The files are not signed yet, so Windows and macOS ask before the first start.
 
 Or build it, with Rust installed (rustup.rs):
