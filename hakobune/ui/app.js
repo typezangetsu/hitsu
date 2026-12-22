@@ -2438,6 +2438,11 @@ const Filter = (() => {
     const f = filterNow(), pool = items().filter(matchesSearch), at = document.activeElement?.dataset?.key, top = box.scrollTop, kids = [];
     kids.push(h("div", { className: "filter-head" }, h("span", { className: "menu-head", textContent: "Filter " + (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) }),
       h("button", { type: "button", className: "link", textContent: "Clear all", hidden: !filterCount(), dataset: { key: "clear" }, onclick: () => { delete ui.show[ui.col]; changed(); } })));
+    // the toolbar has no room for Sort on a phone, so it's here (app.css shows it only there)
+    const down = dirOf(sortKey()) < 0, turn = down ? "Highest or newest first, Z to A" : "Lowest or oldest first, A to Z";
+    kids.push(h("div", { className: "facet-row sort-row" }, h("span", { textContent: "Sort by" }),
+      h("select", { ariaLabel: "Sort by", dataset: { key: "sort" }, onchange: e => { ui.sort[sortId()] = e.target.value; delete ui.dir[sortId()]; keepUi(); changed(); } }, ...[...$("sort").options].map(o => h("option", { value: o.value, textContent: o.textContent, selected: o.selected }))),
+      h("button", { type: "button", className: "btn small", textContent: down ? "↓" : "↑", ariaLabel: `${turn}. Turn the order around`, title: turn, dataset: { key: "sort-dir" }, onclick: () => { ui.dir[sortId()] = -dirOf(sortKey()); keepUi(); changed(); } })));
     for (const x of facetsOf(ui.col)) {
       const n = new Map(), on = f.ticks[x.k] || []; for (const i of pool) if (passes(i, x.k)) for (const v of facetValues(i, x.k)) n.set(v, (n.get(v) || 0) + 1);
       for (const v of on) if (!n.has(v)) n.set(v, 0);

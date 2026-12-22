@@ -861,6 +861,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 
 /* ---- Filter, the Backlog view, Pick for me ---- */
 .show { display: inline-flex; align-items: center; gap: .375rem; cursor: pointer; white-space: nowrap; padding: 0 .625rem 0 .5rem; width: auto; } .show .i { width: .875rem; height: .875rem; }
+.sort-row { display: none; } @media (max-width: 52rem) { .filter-menu .sort-row { display: flex; } .sort-row select { flex: 1; min-width: 0; } .sort-row .btn { flex: none; min-width: 2.25rem; } }
 .filter-menu { width: 18rem; } .filter-head { display: flex; justify-content: space-between; align-items: center; padding: .125rem .5rem .375rem .125rem; } .filter-head .menu-head { padding: .25rem .375rem; } .link[hidden] { display: none; }
 .facet { border-top: 1px solid var(--line); } .facet summary { display: flex; align-items: center; gap: .5rem; padding: .4375rem .5rem; cursor: pointer; font-weight: 500; list-style: none; } .facet summary::-webkit-details-marker { display: none; }
 .facet summary::after { content: ""; margin-left: auto; width: .4375rem; height: .4375rem; border: solid var(--ink3); border-width: 0 1.25px 1.25px 0; rotate: 45deg; translate: -.125rem -.125rem; } .facet[open] summary::after { rotate: 225deg; translate: -.125rem .125rem; }
