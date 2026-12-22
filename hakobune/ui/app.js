@@ -648,9 +648,9 @@ function render() {
   $("q").placeholder = "Search " + (col.many || col.label.toLowerCase());
 
   const sortKeys = ["title", ...shown.filter(k => k !== "title"), "added"];
-  $("sort").replaceChildren(...sortKeys.map(k => h("option", { value: k, textContent: label(ui.col, k), selected: sortKey() === k })));
+  Sort.keys = sortKeys; { const s = `Sort: ${label(ui.col, sortKey())}, ${dirOf(sortKey()) < 0 ? "descending" : "ascending"}`; $("sort").title = s; $("sort").ariaLabel = s; }
 
-  const on = filterCount(); $("show").classList.toggle("on", on > 0); $("show-t").textContent = on ? `Filter (${on})` : "Filter";
+  const on = filterCount(); $("show").classList.toggle("on", on > 0); $("show-n").textContent = on || ""; $("show").ariaLabel = $("show").title = on ? `Filter (${on} on)` : "Filter";
   const empty = !items().length, none = !empty && !list.length;
   $("empty").hidden = !(empty || none);
   const wishing = ui.shelf === "wish";
@@ -1438,7 +1438,6 @@ for (const b of document.querySelectorAll(".seg button[data-view]")) b.addEventL
   ui.view = b.dataset.view; keepUi(); render();
 });
 $("q").addEventListener("input", e => { ui.q = e.target.value; render(); });
-$("sort").addEventListener("change", e => { ui.sort[sortId()] = e.target.value; delete ui.dir[sortId()]; keepUi(); render(); });
 $("list-head").addEventListener("click", e => {
   const k = e.target.closest("th")?.dataset.k; if (!k) return;
   ui.dir[sortId()] = sortKey() === k ? -dirOf(k) : ["rating", "hours", "soldOn", "soldFor", "made"].includes(k) ? -1 : 1; ui.sort[sortId()] = k; keepUi(); render();
@@ -1451,7 +1450,7 @@ document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
   if (document.querySelector("dialog[open]")) return;   // an open window handles its own keys (Esc closes it, not the panel behind)
   if (e.key === "Escape") {
-    if (ListMenu.close() || Filter.close(true) || Themes.close(true) || Themes.cancel()) e.preventDefault();
+    if (ListMenu.close() || Filter.close(true) || Sort.close(true) || Themes.close(true) || Themes.cancel()) e.preventDefault();
     else if (ui.sel || ui.isNew) { e.preventDefault(); closePanel(); }
     else if (!$("bulk").hidden) { e.preventDefault(); endBulk(); }
     else if (document.activeElement === $("q") && ui.q) { $("q").value = ui.q = ""; render(); }
@@ -2438,11 +2437,6 @@ const Filter = (() => {
     const f = filterNow(), pool = items().filter(matchesSearch), at = document.activeElement?.dataset?.key, top = box.scrollTop, kids = [];
     kids.push(h("div", { className: "filter-head" }, h("span", { className: "menu-head", textContent: "Filter " + (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) }),
       h("button", { type: "button", className: "link", textContent: "Clear all", hidden: !filterCount(), dataset: { key: "clear" }, onclick: () => { delete ui.show[ui.col]; changed(); } })));
-    // the toolbar has no room for Sort on a phone, so it's here (app.css shows it only there)
-    const down = dirOf(sortKey()) < 0, turn = down ? "Highest or newest first, Z to A" : "Lowest or oldest first, A to Z";
-    kids.push(h("div", { className: "facet-row sort-row" }, h("span", { textContent: "Sort by" }),
-      h("select", { ariaLabel: "Sort by", dataset: { key: "sort" }, onchange: e => { ui.sort[sortId()] = e.target.value; delete ui.dir[sortId()]; keepUi(); changed(); } }, ...[...$("sort").options].map(o => h("option", { value: o.value, textContent: o.textContent, selected: o.selected }))),
-      h("button", { type: "button", className: "btn small", textContent: down ? "↓" : "↑", ariaLabel: `${turn}. Turn the order around`, title: turn, dataset: { key: "sort-dir" }, onclick: () => { ui.dir[sortId()] = -dirOf(sortKey()); keepUi(); changed(); } })));
     for (const x of facetsOf(ui.col)) {
       const n = new Map(), on = f.ticks[x.k] || []; for (const i of pool) if (passes(i, x.k)) for (const v of facetValues(i, x.k)) n.set(v, (n.get(v) || 0) + 1);
       for (const v of on) if (!n.has(v)) n.set(v, 0);
@@ -2470,6 +2464,31 @@ const Filter = (() => {
   btn.addEventListener("click", () => box.hidden ? open() : close());
   document.addEventListener("pointerdown", e => { if (!e.target.closest("#filter-menu, #show")) close(); }); addEventListener("resize", () => close());
   return { close };
+})();
+/* ---------- the sort menu: pick what to sort by; the picked one again turns the order around ---------- */
+const Sort = (() => {
+  const box = $("sort-menu"), btn = $("sort"), self = { keys: [] };
+  function draw() {
+    const now = sortKey(), at = document.activeElement?.dataset?.sort;
+    box.replaceChildren(h("p", { className: "menu-head", textContent: "Sort by" }), ...self.keys.map(k => {
+      const on = k === now, down = on && dirOf(k) < 0;
+      return h("button", { type: "button", className: "menu-row", ariaCurrent: String(on), title: on ? "Turn the order around" : "", dataset: { sort: k }, onclick: () => {
+        if (on) ui.dir[sortId()] = -dirOf(k); else { ui.sort[sortId()] = k; delete ui.dir[sortId()]; }
+        keepUi(); Wall.reset(); $("main").scrollTop = 0; render(); draw();
+      } }, h("span", { className: "menu-t", textContent: label(ui.col, k) }), on ? h("span", { className: "sort-way", textContent: down ? "↓" : "↑", role: "img", ariaLabel: down ? "descending" : "ascending" }) : "");
+    }));
+    if (at) [...box.querySelectorAll("[data-sort]")].find(e => e.dataset.sort === at)?.focus({ preventScroll: true });
+  }
+  function open() {
+    draw(); box.hidden = false; btn.setAttribute("aria-expanded", "true"); const r = btn.getBoundingClientRect();
+    box.style.top = r.bottom + 6 + "px"; box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, r.left)) + "px"; box.style.maxHeight = innerHeight - r.bottom - 16 + "px";
+    box.querySelector("[aria-current=true]")?.focus({ preventScroll: true });
+  }
+  self.close = back => { if (box.hidden) return false; box.hidden = true; btn.setAttribute("aria-expanded", "false"); if (back) btn.focus(); return true; };
+  btn.addEventListener("click", () => box.hidden ? open() : self.close());
+  box.addEventListener("keydown", e => { const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step) return; e.preventDefault(); e.stopPropagation(); const all = [...box.querySelectorAll("button")]; all[(all.indexOf(document.activeElement) + step + all.length) % all.length]?.focus(); });
+  document.addEventListener("pointerdown", e => { if (!e.target.closest("#sort-menu, #sort")) self.close(); }); addEventListener("resize", () => self.close());
+  return self;
 })();
 /* ---------- the Backlog view: what's under way, what's up next in the order you drag it into, and everything waiting. ---------- */
 const Board = (() => {
