@@ -47,7 +47,6 @@ const BUILT_THEMES = [
   --chart-5: #7d4a86;
   --radius: .375rem;
   --iris: linear-gradient(115deg, #1f6b66, #34508f, #6a4490, #a8324f, #96560c, #1f6b66, #34508f, #6a4490, #a8324f, #96560c, #1f6b66);
-  --on-iris: #ffffff;
 }
 ` },
   { id: "sumi", css: `/* @name: Sumi */

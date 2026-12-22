@@ -1536,7 +1536,7 @@ const Themes = (() => {
 - Surfaces: --background, --foreground, --card (panels and windows), --sidebar (the toolbar)
 - Quiet text and fills: --muted, --muted-foreground, --accent (hover and selected), --border
 - Buttons, links and lit corners: --primary (must be easy to read as text on --background and --card), --primary-foreground, --destructive, --success
-- Headings and the selected tab: --iris, a linear-gradient of colours that are each easy to read on --background, ending with the colour it starts with; --on-iris, the text on it
+- Headings and the selected tab's underline: --iris, a linear-gradient of colours that are each easy to read on --background, ending with the colour it starts with
 - Charts: --chart-1 to --chart-5
 - Shape and type: --radius (0px for square), --font-sans, --head (headings), --caps (small capitals)
 - Light and texture: --lit (the glow of what's selected), --scan (the colour of the scanlines, transparent for none)

@@ -705,7 +705,7 @@ body.view-wall.panel-open main { padding-right: 0; }
   --font: "Crystal Mono", ui-monospace, "DejaVu Sans Mono", monospace; --caps: "Crystal Caps", ui-monospace, "DejaVu Sans Mono", monospace; --head: "Crystal Head", "Crystal Caps", ui-monospace, monospace;
   --radius: .375rem; --small: min(var(--radius), 3px); --glass: var(--bg); --glass-edge: transparent; --shadow: 0 0 0 1px var(--line);
   /* what a theme may say itself, and otherwise follows from its colours */
-  --iris: linear-gradient(115deg, var(--accent), color-mix(in srgb, var(--accent) 80%, var(--ink)), var(--accent)); --on-iris: var(--on-accent);
+  --iris: linear-gradient(115deg, var(--accent), color-mix(in srgb, var(--accent) 80%, var(--ink)), var(--accent));
   --hair: color-mix(in srgb, var(--line) 50%, transparent); --edge: color-mix(in srgb, var(--accent) 40%, var(--line)); --lit: color-mix(in srgb, var(--accent) 45%, transparent);
   --good: #3dcf7a; --gold: #ffd98a; --scan: rgba(0, 0, 0, .13); --drop: rgba(0, 0, 0, .7);
   --panel-shadow: -1px 0 0 var(--edge), -24px 0 48px color-mix(in srgb, var(--drop) 80%, transparent);
@@ -719,7 +719,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:not([data-theme="vhs"]) body { font-family: var(--font); font-size: .875rem; }
 :root:not([data-theme="vhs"]) body::after { content: ""; position: fixed; inset: 0; z-index: 9000; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, var(--scan) 2px 3px); }
 :root:not([data-theme="vhs"]) ::selection { background: var(--accent); color: var(--on-accent); }
-@keyframes iris { to { background-position: 100% 0; } }
+@keyframes iris-line { to { background-position: 100% 100%; } }
 @keyframes iris-em { to { background-position: -12em 0; } }
 
 /* header: name, search and tools on the first line; numbered tabs, collections and views on the second */
@@ -737,8 +737,8 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:not([data-theme="vhs"]) .tabs button[hidden] { counter-increment: none; }
 :root:not([data-theme="vhs"]) :is(.tabs .n, .shelf .n) { letter-spacing: 0; }
 :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"], :root:not([data-theme="vhs"]) :is(.seg, .shelf) button[aria-checked="true"] { box-shadow: none; }
-:root:not([data-theme="vhs"]) .tabs button[aria-selected="true"] { color: var(--on-iris); border-radius: var(--radius); background: var(--iris) 0 0 / 300% 100%; animation: iris 16s steps(160) infinite alternate; }
-:root:not([data-theme="vhs"]) .tabs button[aria-selected="true"] .n, :root:not([data-theme="vhs"]) .tabs button[aria-selected="true"]::before { color: inherit; opacity: .7; }
+:root:not([data-theme="vhs"]) .tabs button[aria-selected="true"] { color: var(--ink); background: var(--iris) 0 100% / 300% 2px no-repeat; animation: iris-line 16s steps(160) infinite alternate; }
+:root:not([data-theme="vhs"]) .tabs button[aria-selected="true"]::before { color: var(--accent); }
 :root:not([data-theme="vhs"]) :is(.seg, .shelf) button[aria-checked="true"] { color: var(--accent); background: linear-gradient(var(--accent), var(--accent)) 0 100% / 100% 2px no-repeat; text-shadow: 0 0 .6em var(--lit); }
 
 /* headings carry the rainbow across their own letters */
