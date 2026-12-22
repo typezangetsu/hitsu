@@ -6,10 +6,15 @@ up for something new or changed, the last for fixes and packaging.
 
 ## 0.1.1 pre-alpha (2026-12-22)
 
-Serves Hakobune 0.16.1.
+Serves Hakobune 0.16.1. Please update: it closes a security hole.
 
 ### Fixed
+- Security: the picture look-up could be made to ask any https server, by an address like
+  `https://other.example?x=.archive.org`. Now only the look-up services themselves are reachable, as intended.
 - From Hakobune: a small 0 no longer shows at the bottom of covers without scores.
+
+### Changed
+- The page opens faster: its files go out compressed (about a third of the size) and aren't sent again until they change.
 
 ## 0.1.0 pre-alpha (2026-12-22)
 

@@ -276,6 +276,20 @@ pub fn search_url(site: &str, query: &str) -> Result<String, String> {
     })
 }
 
+/// The server an https address goes to, or "" for anything unusual. A name ends at / ? # or \\, and one with a user, a port
+/// or any other character isn't a look-up's: "https://evil.example?x=.archive.org" goes to evil.example.
+fn host_of(url: &str) -> &str {
+    let host = url
+        .strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', '?', '#', '\\']).next())
+        .unwrap_or("");
+    if host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-')) {
+        host
+    } else {
+        ""
+    }
+}
+
 /// Cover pictures found by the online lookup are downloaded here rather than in the page, because those sites don't
 /// all let a web page read their images. Only https, only the lookup's own hosts (redirects to their file servers are
 /// followed), at most 15 MB.
@@ -295,10 +309,7 @@ pub fn fetch_image(url: &str) -> Result<Vec<u8>, String> {
         "s4.anilist.co",
         "dzcdn.net",
     ];
-    let host = url
-        .strip_prefix("https://")
-        .and_then(|rest| rest.split('/').next())
-        .unwrap_or("");
+    let host = host_of(url);
     let allowed = HOSTS
         .iter()
         .any(|h| host == *h || host.ends_with(&format!(".{h}")));
@@ -340,10 +351,7 @@ pub fn fetch_text(url: &str, auth: Option<&str>, body: Option<&str>) -> Result<S
         // the newest version number, see Updates in app.js
         "zangetsu.space",
     ];
-    let host = url
-        .strip_prefix("https://")
-        .and_then(|rest| rest.split(['/', '?']).next())
-        .unwrap_or("");
+    let host = host_of(url);
     if !HOSTS.contains(&host) {
         return Err(format!("not a lookup service: {host}"));
     }
@@ -453,5 +461,13 @@ mod tests {
         assert!(fetch_image("https://evil.example/x.jpg").is_err());
         assert!(fetch_image("http://image.tmdb.org/x.jpg").is_err());
         assert!(fetch_text("https://evil.example/", None, None).is_err());
+        assert_eq!(host_of("https://ia800.us.archive.org/1/x.jpg?a=b"), "ia800.us.archive.org");
+        for bad in [
+            "https://evil.example?x=.archive.org/", "https://evil.example#.archive.org/", "https://evil.example\\.archive.org/",
+            "https://image.tmdb.org@evil.example/", "https://a@evil.example?.archive.org/", "https://evil.example:1\t.archive.org/",
+        ] {
+            assert!(fetch_image(bad).unwrap_err().starts_with("not a lookup"), "{bad}");
+            assert!(fetch_text(bad, None, None).unwrap_err().starts_with("not a lookup"), "{bad}");
+        }
     }
 }

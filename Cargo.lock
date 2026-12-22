@@ -196,6 +196,7 @@ dependencies = [
 name = "hitsu"
 version = "0.1.1"
 dependencies = [
+ "flate2",
  "hakobune-core",
  "include_dir",
  "serde_json",

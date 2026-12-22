@@ -536,7 +536,10 @@ function dropKept() {                            // items that are gone give the
   for (const m of Object.values(kept)) for (const id of m.keys()) if (!ids.has(id)) m.delete(id);
 }
 function place(parent, els) {
-  const now = parent.children; if (now.length === els.length && els.every((e, k) => e === now[k])) return;
+  const now = parent.children, same = now.length === els.length, odd = same ? els.flatMap((e, k) => e === now[k] ? [] : [k]) : [];
+  if (same && !odd.length) return;
+  // after an edit only a card or two is new: swapping just those saves laying out every other one again
+  if (same && odd.length <= 20 && odd.every(k => els[k].parentElement !== parent)) { const was = odd.map(k => now[k]); odd.forEach((k, n) => was[n].replaceWith(els[k])); return; }
   parent.replaceChildren(...els);
 }
 const initials = t => (t || "").trim() ? t.trim().split(/\s+/).slice(0, 3).map(w => w[0]).join("").toUpperCase() : "?";

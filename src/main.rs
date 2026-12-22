@@ -15,7 +15,7 @@ use hakobune_core::{self as core, gamesdb};
 use include_dir::{include_dir, Dir};
 use serde_json::json;
 use std::{
-    io::Read,
+    io::{Read, Write},
     net::IpAddr,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -116,7 +116,7 @@ fn main() {
 }
 
 fn serve(hitsu: &Hitsu, mut request: Request) {
-    let answer = answer(hitsu, &mut request);
+    let answer = packed(answer(hitsu, &mut request), header(&request, "Accept-Encoding"), header(&request, "If-None-Match"));
     let mut resp = Response::from_data(answer.body).with_status_code(answer.status);
     let mut headers = vec![
         ("Content-Type", answer.kind.to_string()),
@@ -131,6 +131,32 @@ fn serve(hitsu: &Hitsu, mut request: Request) {
         }
     }
     let _ = request.respond(resp);
+}
+
+/// A browser that already has this very page file gets a bare "304, unchanged"; text goes out compressed (the interface is
+/// about a third of its size then), pictures and fonts already are.
+fn packed(mut a: Answer, accepts: Option<&str>, has: Option<&str>) -> Answer {
+    let tag = a.headers.iter().find(|h| h.0 == "ETag").map(|h| h.1.clone());
+    if let (Some(tag), Some(has)) = (tag, has) {
+        if has.split(',').any(|t| t.trim().trim_start_matches("W/") == tag.trim_start_matches("W/")) {
+            a.status = 304;
+            a.body = Vec::new();
+            return a;
+        }
+    }
+    let text = a.kind.starts_with("text/") || a.kind == "application/json";
+    let gzip = accepts.is_some_and(|s| s.split(',').any(|e| e.trim().eq_ignore_ascii_case("gzip")));
+    if text && a.body.len() > 1024 {
+        a = a.with("Vary", "Accept-Encoding");
+        if gzip {
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            if let Ok(small) = gz.write_all(&a.body).and_then(|_| gz.finish()) {
+                a.body = small;
+                a = a.with("Content-Encoding", "gzip");
+            }
+        }
+    }
+    a
 }
 
 fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
@@ -358,8 +384,10 @@ fn page(path: &str) -> Answer {
         let html = String::from_utf8_lossy(&body).replacen("<head>", &format!("<head>\n<meta name=\"hitsu\" content=\"{VERSION}\">\n<meta name=\"hakobune\" content=\"{}\">\n<link rel=\"icon\" type=\"image/png\" href=\"icon.png\">\n<link rel=\"apple-touch-icon\" href=\"icon.png\">", HAKOBUNE.trim()), 1);
         body = html.into_bytes();
     }
+    // no-cache: the browser asks every time, and is told "unchanged" by this tag (see packed)
+    let tag = format!("W/\"{:016x}\"", core::fingerprint(&body));
     // the desktop app's rules (tauri.conf.json), with the API next to the page in place of the app's own channels
-    Answer::bytes(kind_of(rel), body).with("Cache-Control", "no-cache").with(
+    Answer::bytes(kind_of(rel), body).with("Cache-Control", "no-cache").with("ETag", tag).with(
         "Content-Security-Policy",
         "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
          connect-src 'self' https://api.frankfurter.dev; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -393,6 +421,20 @@ mod tests {
         assert_eq!(query("/x?a=1", "b"), None);
         assert_eq!(decode("100%"), "100%");
         assert_eq!(decode("%zz"), "%zz");
+    }
+
+    #[test]
+    fn page_files_are_compressed_and_not_sent_twice() {
+        let whole = page("/app.js").body;
+        let a = packed(page("/app.js"), Some("br, gzip"), None);
+        let mut back = Vec::new();
+        flate2::read::GzDecoder::new(a.body.as_slice()).read_to_end(&mut back).unwrap();
+        assert!(back == whole && a.body.len() * 2 < whole.len());
+        assert!(packed(page("/app.js"), None, None).body == whole);
+        let tag = a.headers.iter().find(|h| h.0 == "ETag").unwrap().1.clone();
+        let again = packed(page("/app.js"), Some("gzip"), Some(&tag));
+        assert_eq!((again.status, again.body.len()), (304, 0));
+        assert_eq!(packed(page("/app.js"), None, Some("\"old\"")).status, 200);
     }
 
     #[test]

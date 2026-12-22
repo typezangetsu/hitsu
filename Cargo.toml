@@ -12,6 +12,7 @@ hakobune-core = { path = "hakobune/core" }
 tiny_http = "0.12"
 include_dir = "0.7"
 serde_json = "1"
+flate2 = "1"
 
 [profile.release]
 codegen-units = 1
