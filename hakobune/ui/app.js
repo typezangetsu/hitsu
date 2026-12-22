@@ -322,8 +322,9 @@ const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf 
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
 ui.marks = { imdb: true, rt: true, tmdb: true, mine: true, prog: true, ...(pref.marks || {}) };      // what posters and Backlog show
+ui.pickSound = pref.pickSound !== false;
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -2523,23 +2524,23 @@ const Sort = (() => {
 })();
 /* ---------- the Backlog view: what's under way, what's up next in the order you drag it into, and everything waiting. ---------- */
 const Board = (() => {
-  const board = $("board"), DO = { start: "Start", finish: "Finish", resume: "Resume", add: "Add to Up next", drop: "Remove from Up next" };
+  const board = $("board"), DO = { start: "Start", finish: "Finish", resume: "Resume", add: "Add to Up next", drop: "Remove from Up next", back: "Put back" }, ZONES = ["now", "next", "wait"];
   const act = (k, ic) => { const b = h("button", { type: "button", className: ic ? "icon" : "btn small", dataset: { do: k } }); if (ic) { b.title = b.ariaLabel = DO[k]; b.append(icon(ic)); } else b.textContent = DO[k]; return b; };
   function line(i, zone) {
     const col = COLLECTIONS[ui.col], F = FLOW[ui.col], paused = i.status === F.paused, sub = [paused && "Paused", col.sub(i), zone === "now" && known(i.hours) && `${i.hours} h played`].filter(Boolean).join(" · ");
     return keep("line", i, [zone, zone === "next" ? i.next : "", i.title, sub, i.cover, i.rating, ...SCORES.map(k => i[k]), marksOn()].join("\n"), old => h("div", { className: "line" + (paused ? " paused" : ""), dataset: { id: i.id } },
-      zone === "next" && Object.assign(h("button", { type: "button", className: "grip", title: "Drag to change the order, or use the arrow keys", ariaLabel: `${i.title}, number ${i.next}. Move with the arrow keys` }), { innerHTML: '<svg class="i" aria-hidden="true"><use href="#i-grip"/></svg>' }),
+      Object.assign(h("button", { type: "button", className: "grip", title: "Drag to another list, or use the arrow keys", ariaLabel: `${i.title}${zone === "next" ? `, number ${i.next}` : ""}. Left and right move it to another list${zone === "next" ? ", up and down change the order" : ""}` }), { innerHTML: '<svg class="i" aria-hidden="true"><use href="#i-grip"/></svg>' }),
       zone === "next" && h("span", { className: "nr", textContent: i.next }), coverAgain(i, old),
       h("button", { type: "button", className: "line-t" }, h("b", { textContent: i.title || "Untitled" }), h("span", { textContent: sub }), ((ui.marks.mine && known(i.rating)) || SCORES.some(k => ui.marks[k] && known(i[k]))) && h("span", { className: "line-s" }, ui.marks.mine && known(i.rating) && h("i", { className: "mine", title: `My rating: ${i.rating} of 5`, textContent: starsText(i.rating) }), ...scoreEls(i, SCORES.filter(k => ui.marks[k])))),
-      ...(zone === "now" ? [act(paused ? "resume" : "finish")] : zone === "next" ? [act("start"), act("drop", "close")] : [act("add", "plus")])));
+      ...(zone === "now" ? [act(paused ? "resume" : "finish"), Object.assign(act("back", "back"), { title: `Back to ${F.wait}`, ariaLabel: `Back to ${F.wait}` })] : zone === "next" ? [act("start"), act("drop", "close")] : [Object.assign(act("start", "play"), { title: F.start, ariaLabel: F.start }), act("add", "plus")])));
   }
   function draw(list) {
     const F = FLOW[ui.col], shown = new Set(list), now = list.filter(i => i.status === F.now).concat(F.paused ? list.filter(i => i.status === F.paused) : []), next = queue().filter(i => shown.has(i)), wait = list.filter(i => waiting(i) && !i.next);
     $("lane-now-t").textContent = F.nowT; $("lane-wait-t").textContent = F.wait;
     for (const [k, l] of [["now", now], ["next", next], ["wait", wait]]) { $("lane-" + k + "-n").textContent = l.length || ""; place($("lane-" + k), l.map(i => line(i, k))); $("lane-" + k + "-none").hidden = l.length > 0; }
     const un = list.filter(i => !i.status).length, narrowed = filterCount() > 0 || ui.q.trim();
-    $("lane-now-none").textContent = narrowed ? "Nothing here with these filters." : `Press Start in Up next, or set the status to ${F.now}.`;
-    $("lane-next-none").textContent = narrowed ? "Nothing here with these filters." : `Press + in ${F.wait} to line something up, then drag it into order.`;
+    $("lane-now-none").textContent = narrowed ? "Nothing here with these filters." : `Drag something here, or press its Start button.`;
+    $("lane-next-none").textContent = narrowed ? "Nothing here with these filters." : `Drag something here, or press + in ${F.wait}.`;
     $("lane-wait-none").textContent = narrowed ? "Nothing here with these filters." : un ? `${un} ${un === 1 ? COLLECTIONS[ui.col].one + " has" : (COLLECTIONS[ui.col].many || COLLECTIONS[ui.col].label.toLowerCase()) + " have"} no status. Set it to ${F.wait} in the panel, or for many at once in the List.` : "Nothing waiting.";
     $("pick-btn").disabled = !list.some(i => waiting(i));
   }
@@ -2548,47 +2549,128 @@ const Board = (() => {
     const b = e.target.closest("[data-do], .grip"); if (!b) return; e.stopPropagation(); if (b.matches(".grip")) return;
     const row = b.closest(".line"), i = lib[ui.col].find(x => x.id === row.dataset.id), F = FLOW[ui.col], lane = row.parentElement, at = [...lane.children].indexOf(row); if (!i) return;
     const what = b.dataset.do; let msg = "";
-    if (what === "add") enqueue([i]); else if (what === "drop") delete i.next; else if (what === "finish") { setStatus(i, F.done); msg = `${i.title} is finished`; } else setStatus(i, F.now);
+    if (what === "add") enqueue([i]); else if (what === "drop") delete i.next; else if (what === "back") setStatus(i, F.wait); else if (what === "finish") { setStatus(i, F.done); msg = `${i.title} is finished`; } else setStatus(i, F.now);
     renumber(queue()); done(msg).then(() => { if (ui.sel === i.id) openPanel(i.id); (lane.children[Math.min(at, lane.children.length - 1)]?.querySelector(`[data-do="${what}"]`) || $("pick-btn")).focus({ preventScroll: true }); });
   });
   // order: the line follows the pointer between the others; with a filter on, it goes next to the ones that show
   function reorder(id, before) { const l = queue(), i = l.find(x => x.id === id); l.splice(l.indexOf(i), 1); const k = before ? l.findIndex(x => x.id === before) : -1; l.splice(k < 0 ? l.length : k, 0, i); renumber(l); }
-  const lane = $("lane-next");
-  lane.addEventListener("pointerdown", e => {
-    const grip = e.target.closest(".grip"); if (!grip || e.button) return; e.preventDefault();
-    const row = grip.closest(".line"), id = row.dataset.id; let y = e.clientY, raf = 0; row.classList.add("drag"); document.body.classList.add("dragging");
+  const zoneOf = row => row.parentElement.id.slice(5), restOf = (box, row) => [...box.querySelectorAll(".line")].filter(x => x !== row);
+  // to another list, or to another place in Up next (before: whose place it takes)
+  async function moveTo(id, from, to, before) {
+    const i = lib[ui.col].find(x => x.id === id), F = FLOW[ui.col]; if (!i || (from === to && to !== "next")) { render(); return; }
+    if (to === "next") { enqueue([i]); reorder(id, before); } else setStatus(i, to === "now" ? F.now : F.wait);
+    renumber(queue()); await done(); if (ui.sel === id) openPanel(id);
+  }
+  /* Dragging: a copy of the line hangs on the pointer and a gap shows where it lands. With a mouse from anywhere on the line,
+     with a finger by its handle, so the lists still scroll. Only Up next has an order of its own; the other two take it as a whole. */
+  board.addEventListener("pointerdown", e => {
+    const row = e.target.closest(".line"), grip = e.target.closest(".grip"); if (!row || e.button || !e.isPrimary || (!grip && (e.pointerType !== "mouse" || e.target.closest("[data-do]")))) return;
+    const id = row.dataset.id, from = zoneOf(row), r0 = row.getBoundingClientRect(), gap = h("div", { className: "line-gap" }); let x = e.clientX, y = e.clientY, ghost = null, raf = 0;
+    if (grip) e.preventDefault();
     const put = () => {
-      const after = [...lane.children].filter(x => x !== row).find(x => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
-      if (after ? row.nextElementSibling !== after : row !== lane.lastElementChild) lane.insertBefore(row, after || null);
+      const lanes = ZONES.map(z => $("lane-" + z)), far = l => { const r = l.parentElement.getBoundingClientRect(); return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); };
+      const to = lanes.reduce((a, b) => far(b) < far(a) ? b : a), rest = restOf(to, row);
+      const after = to.id === "lane-next" ? rest.find(l => { const r = l.getBoundingClientRect(); return y < r.top + r.height / 2; }) : to.id === "lane-" + from ? row : rest[0];
+      if (gap.parentElement !== to || (gap.nextElementSibling === row ? row.nextElementSibling : gap.nextElementSibling) !== (after === row ? row.nextElementSibling : after || null)) to.insertBefore(gap, after || null);
+      for (const l of lanes) l.parentElement.classList.toggle("over", l === to);
     };
-    const run = () => { const box = lane.parentElement, r = box.getBoundingClientRect(), by = y < r.top + 60 ? -8 : y > r.bottom - 40 ? 8 : 0; if (by) { box.scrollTop += by; put(); } raf = requestAnimationFrame(run); };
-    const move = ev => { if (ev.pointerId === e.pointerId) { y = ev.clientY; put(); } };
-    const end = ev => {
-      if (ev.pointerId !== e.pointerId) return;
-      for (const [t, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) document.removeEventListener(t, f); cancelAnimationFrame(raf);
-      row.classList.remove("drag"); document.body.classList.remove("dragging"); if (ev.type === "pointerup") { reorder(id, row.nextElementSibling?.dataset.id); done(); } else render();
+    const lift = () => {
+      ghost = row.cloneNode(true); ghost.classList.add("ghost"); ghost.removeAttribute("data-id"); ghost.style.width = r0.width + "px"; gap.style.height = r0.height + "px";
+      document.body.append(ghost); row.classList.add("drag"); document.body.classList.add("dragging"); put(); raf = requestAnimationFrame(run);
     };
-    for (const [t, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) document.addEventListener(t, f); raf = requestAnimationFrame(run);
+    const run = () => {                          // near an edge, the list under the pointer scrolls, and so does the page
+      const box = gap.parentElement?.parentElement, page = $("main").getBoundingClientRect(); let went = !gap.isConnected;
+      for (const [el, r] of [[box, box?.getBoundingClientRect()], [$("main"), page]]) { if (!el) continue; const by = y < r.top + 50 ? -8 : y > Math.min(r.bottom, page.bottom) - 40 ? 8 : 0, was = el.scrollTop; if (by) { el.scrollTop += by; if (el.scrollTop !== was) { went = true; break; } } }
+      if (went) put(); raf = requestAnimationFrame(run);
+    };
+    const follow = () => { ghost.style.transform = `translate3d(${r0.left + x - e.clientX}px, ${r0.top + y - e.clientY}px, 0)`; };
+    const move = ev => { if (ev.pointerId !== e.pointerId) return; x = ev.clientX; y = ev.clientY; if (!ghost) { if (!grip && Math.hypot(x - e.clientX, y - e.clientY) < 6) return; lift(); } follow(); put(); };
+    const finish = keep => {
+      for (const [t, f] of all) document.removeEventListener(t, f, true); cancelAnimationFrame(raf); if (!ghost) return;
+      const eat = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => removeEventListener("click", eat, true), 0);      // letting go isn't a click on the line
+      const to = gap.parentElement && zoneOf(gap); let next = gap.nextElementSibling; if (next === row) next = row.nextElementSibling;
+      const g = gap.getBoundingClientRect(); gap.remove(); row.classList.remove("drag"); document.body.classList.remove("dragging"); for (const l of board.children) l.classList.remove("over");
+      if (keep && to && !matchMedia("(prefers-reduced-motion: reduce)").matches) ghost.animate([{ transform: ghost.style.transform }, { transform: `translate3d(${g.left}px, ${g.top}px, 0)`, opacity: .4 }], { duration: 160, easing: "ease-out" }).onfinish = () => ghost.remove(); else ghost.remove();
+      if (keep && to) moveTo(id, from, to, next?.dataset.id); else render();
+    };
+    const end = ev => { if (ev.pointerId === e.pointerId) finish(ev.type === "pointerup"); }, esc = ev => { if (ev.key === "Escape" && ghost) { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+    const all = [["pointermove", move], ["pointerup", end], ["pointercancel", end], ["keydown", esc]]; for (const [t, f] of all) document.addEventListener(t, f, true);
   });
-  lane.addEventListener("keydown", e => {
-    const grip = e.target.closest(".grip"), by = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!grip || !by) return; e.preventDefault(); e.stopPropagation();
-    const row = grip.closest(".line"), id = row.dataset.id, to = by < 0 ? row.previousElementSibling : row.nextElementSibling; if (!to) return;
-    reorder(id, by < 0 ? to.dataset.id : to.nextElementSibling?.dataset.id); done().then(() => lane.querySelector(`[data-id="${CSS.escape(id)}"] .grip`)?.focus());
+  board.addEventListener("keydown", e => {
+    const grip = e.target.closest(".grip"), up = { ArrowUp: -1, ArrowDown: 1 }[e.key], side = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!grip || !(up || side)) return; e.preventDefault(); e.stopPropagation();
+    const row = grip.closest(".line"), id = row.dataset.id, from = zoneOf(row), focus = () => board.querySelector(`[data-id="${CSS.escape(id)}"] .grip`)?.focus();
+    if (side) { const to = ZONES[ZONES.indexOf(from) + side]; if (to) moveTo(id, from, to).then(focus); return; }
+    const to = up < 0 ? row.previousElementSibling : row.nextElementSibling; if (!to || from !== "next") return;
+    moveTo(id, from, from, up < 0 ? to.dataset.id : to.nextElementSibling?.dataset.id).then(focus);
   });
   return { draw };
 })();
-/* ---------- Pick for me: one at random from what's waiting, within the search and filters ---------- */
+/* ---------- Pick for me: one at random from what's waiting, within the search and filters ----------
+   Opened like a loot case: a strip of covers rushes past the marker, ticks as each one goes by, slows down and stops on the
+   pick, which was drawn before the strip was made. The colour under a cover says how long it has been waiting: the longer,
+   the rarer. A click on the strip, Skip, Enter or Space goes straight to the end. Reduced motion: no strip rushing by, just the pick. */
 const Pick = (() => {
-  const dlg = $("pick"); let item = null; const had = new Set();
-  function next() {
-    const all = visible().filter(i => waiting(i)); if (!all.length) { dlg.close(); return; }
-    let l = all.filter(i => !had.has(i.id)); if (!l.length) { had.clear(); l = all.filter(i => i !== item); if (!l.length) l = all; }      // everything once before anything twice
-    item = l[Math.floor(Math.random() * l.length)]; had.add(item.id); const col = COLLECTIONS[ui.col];
-    $("pick-cover").replaceWith(Object.assign(coverEl(item, true), { id: "pick-cover" })); $("pick-name").textContent = item.title; $("pick-sub").textContent = [col.sub(item), item.genre].filter(Boolean).join(" · ");
-    $("pick-from").textContent = `From ${all.length} in ${FLOW[ui.col].wait}${filterCount() || ui.q.trim() ? ", with your search and filters" : ""}`; $("pick-again").disabled = all.length < 2; $("pick-queue").hidden = !!item.next; $("pick-start").textContent = FLOW[ui.col].start;
+  const dlg = $("pick"), reel = $("reel"), strip = $("reel-strip"), again = $("pick-again"), still = matchMedia("(prefers-reduced-motion: reduce)");
+  const CELLS = 46, WIN = 40, TIME = 5200, had = new Set(); let item = null, run = null, audio = null;
+  const daysIn = i => { const d = [i.added, i.boughtOn].map(d => Date.parse(d)).filter(n => n > 0); return d.length ? Math.max(0, Math.floor((Date.now() - Math.min(...d)) / 864e5)) : 0; };
+  const tierOf = i => { const d = daysIn(i); return d < 30 ? 1 : d < 180 ? 2 : d < 365 ? 3 : d < 1095 ? 4 : 5; };
+  const waited = i => { const d = daysIn(i), n = d >= 365 ? [Math.floor(d / 365), "year"] : d >= 30 ? [Math.floor(d / 30), "month"] : [d, "day"]; return n[0] ? `Waiting for ${n[0]} ${n[1]}${n[0] > 1 ? "s" : ""}` : "New today"; };
+  function note(f, at, len, vol, type = "sine") {
+    if (!ui.pickSound) return;
+    try { audio ||= new AudioContext(); audio.resume(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at; o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + .02); } catch (e) {}
   }
-  $("pick-btn").addEventListener("click", () => { had.clear(); next(); if (item) { dlg.showModal(); $("pick-again").focus(); } });
-  $("pick-again").addEventListener("click", next);
+  function draw(all) {                           // everything once before anything twice
+    let l = all.filter(i => !had.has(i.id)); if (!l.length) { had.clear(); l = all.filter(i => i !== item); if (!l.length) l = all; }
+    const i = l[Math.floor(Math.random() * l.length)]; had.add(i.id); return i;
+  }
+  function filler(all, win) {                    // the covers going by: shuffled rounds of what's waiting, never the same one twice in a row
+    const out = []; let bag = [];
+    for (let k = 0; k < CELLS; k++) {
+      if (k === WIN) { out.push(win); continue; }
+      if (!bag.length) { bag = [...all]; for (let n = bag.length - 1; n > 0; n--) { const m = Math.floor(Math.random() * (n + 1)); [bag[n], bag[m]] = [bag[m], bag[n]]; } }
+      const bad = [out[k - 1], k + 1 === WIN && win]; let at = bag.findIndex(i => !bad.includes(i)); if (at < 0) at = 0; out.push(bag.splice(at, 1)[0]);
+    }
+    return out;
+  }
+  const cell = i => { const c = coverEl(i); if (c.load) { near.unobserve(c); c.load(); } return h("div", { className: `reel-cell tier-${tierOf(i)}` }, c); };
+  const middle = c => c.offsetLeft + c.offsetWidth / 2, put = x => { strip.style.transform = `translate3d(${reel.clientWidth / 2 - x}px, 0, 0)`; };
+  function stop() { if (run) cancelAnimationFrame(run.raf); run = null; }
+  function spin() {
+    const all = visible().filter(i => waiting(i)); if (!all.length) { dlg.close(); return; }
+    stop(); item = draw(all); const quick = still.matches || all.length < 2, list = quick ? [item] : filler(all, item), cells = list.map(cell);
+    reel.className = `reel ${ui.col}`; strip.style.transition = "none"; strip.replaceChildren(...cells); $("reel-sparks").replaceChildren();
+    $("pick-name").textContent = $("pick-sub").textContent = ""; $("pick-start").textContent = FLOW[ui.col].start; $("pick-start").disabled = $("pick-queue").disabled = true; $("pick-queue").hidden = false;
+    $("pick-from").textContent = `From ${all.length} in ${FLOW[ui.col].wait}${filterCount() || ui.q.trim() ? ", with your search and filters" : ""}`;
+    const win = cells[quick ? 0 : WIN]; run = { win, n: all.length, raf: 0 };
+    if (quick) { land(true); return; }
+    again.disabled = false; again.textContent = "Skip"; const from = middle(cells[2]), to = middle(win) + (Math.random() - .5) * win.offsetWidth * .8, step = middle(cells[1]) - middle(cells[0]), me = run; let t0 = 0, last = 0, beat = 0;
+    put(from);
+    const frame = t => {
+      if (run !== me) return; t0 ||= t; const p = Math.min(1, (t - t0) / TIME), x = from + (to - from) * (1 - Math.pow(1 - p, 3.6)), at = Math.floor((x - from) / step + .5);
+      put(x); if (at !== last) { last = at; if (t - beat > 45) { beat = t; note(1500, 0, .035, .05, "triangle"); } }
+      if (p < 1) me.raf = requestAnimationFrame(frame); else land();
+    };
+    me.raf = requestAnimationFrame(frame);
+  }
+  function land(quiet) {
+    const { win, n } = run, tier = tierOf(item), col = COLLECTIONS[ui.col]; stop();
+    strip.style.transition = quiet ? "none" : ""; put(middle(win)); win.classList.add("won"); reel.classList.add("landed", `tier-${tier}`);
+    $("pick-name").textContent = item.title; $("pick-sub").textContent = [col.sub(item), item.genre, waited(item)].filter(Boolean).join(" · ");
+    again.textContent = "Spin again"; again.disabled = n < 2; $("pick-queue").hidden = !!item.next; $("pick-start").disabled = $("pick-queue").disabled = false;
+    if (still.matches) return;
+    [523, 659, 784, 1047, 1319].slice(0, tier + 1).forEach((f, k) => note(f, k * .08, .5, .09)); navigator.vibrate?.(tier > 3 ? [20, 40, 30] : 20);
+    $("reel-sparks").replaceChildren(...Array.from({ length: 10 + tier * 6 }, () => {
+      const s = h("i", {}), a = Math.random() * Math.PI * 2, d = 80 + Math.random() * 60 * (1 + tier / 3);
+      s.animate([{ transform: "translate(0, 0) scale(1)", opacity: 1 }, { transform: `translate(${Math.cos(a) * d * 1.6}px, ${Math.sin(a) * d}px) scale(.2)`, opacity: 0 }], { duration: 700 + Math.random() * 600, easing: "cubic-bezier(.1, .7, .3, 1)", fill: "forwards" }); return s;
+    }));
+  }
+  const drawSound = () => { const b = $("pick-sound"); b.setAttribute("aria-pressed", String(ui.pickSound)); b.title = ui.pickSound ? "Sound is on" : "Sound is off"; b.replaceChildren(icon(ui.pickSound ? "sound" : "mute")); };
+  $("pick-btn").addEventListener("click", () => { had.clear(); drawSound(); dlg.showModal(); again.focus(); spin(); });
+  again.addEventListener("click", () => run ? land() : spin()); reel.addEventListener("click", () => { if (run) land(); });
+  $("pick-sound").addEventListener("click", () => { ui.pickSound = !ui.pickSound; keepUi(); drawSound(); note(1047, 0, .2, .08); });
+  dlg.addEventListener("close", () => { stop(); strip.replaceChildren(); $("reel-sparks").replaceChildren(); });
+  addEventListener("resize", () => { const w = strip.querySelector(".won"); if (dlg.open && w) { strip.style.transition = "none"; put(middle(w)); } });
   $("pick-queue").addEventListener("click", async () => { enqueue([item]); dlg.close(); await persist(); render(); toast(`${item.title} is number ${item.next} in Up next`); });
   $("pick-start").addEventListener("click", async () => { setStatus(item, FLOW[ui.col].now); renumber(queue()); dlg.close(); await persist(); render(); toast(`${item.title} is in ${FLOW[ui.col].nowT}`); });
 })();
