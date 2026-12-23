@@ -130,7 +130,7 @@ const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;
 
     // Bob signs in in another tab of the same browser: Ann's open tab must not save into his library
     const code = await ev(async () => { ui.theme = "washi"; keepUi(); return (await Hitsu.ask("people", { method: "POST", body: '{"name":"Bob"}' })).code; }), tab = await p.context().newPage(); await tab.route(/^https:/, r => r.abort());
-    await tab.goto(url + "#invite=" + code); await tab.waitForTimeout(600); await tab.fill("[name=password]", "bobs password"); await tab.fill("[name=again]", "bobs password"); await tab.click("#welcome-next"); await inside(tab);
+    await tab.goto(url + "#invite=" + code); await tab.waitForTimeout(600); await tab.fill("[name=password]", "bobs password"); await tab.fill("[name=again]", "bobs password"); await tab.click(".sign-go"); await inside(tab);
     ok("an invite link leads to an empty library of one's own", await tab.evaluate(() => Sign.me.name === "Bob" && !location.hash && !lib.games.length && $("st-people").hidden && ui.theme !== "washi" && $("welcome").open && $("welcome-title").textContent === "Your collection"));
     await ev(async () => { lib.games[0].notes = "still Ann"; await persist(); });
     ok("the other person's open tab saves nothing into it", await ev(() => $("sign").open && unsaved) && await tab.evaluate(async () => (await Store.load()) === null));

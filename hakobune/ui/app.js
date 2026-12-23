@@ -2076,8 +2076,6 @@ const Sign = (() => {
   // below a form with a password: the other way in
   const way = (text, run) => { const b = h("button", { type: "button", className: "btn", textContent: text, onclick: async () => { const note = b.closest("form").querySelector(".sign-note"); b.disabled = true; note.textContent = ""; try { await run(); } catch (e) { note.textContent = String(e?.message || e); } setTimeout(() => b.disabled = false, 1500); } }); return b; };
   const or = (text, run) => h("div", { className: "sign-or" }, h("span", { textContent: "or" }), way(text, run));
-  // where an account is made it comes first: below the password it looks like the button that sends the password
-  const first = (text, words, below, run) => h("div", { className: "sign-or" }, way(text, run), h("p", { className: "hint", textContent: words }), h("span", { textContent: below }));
   // one page: a title, a line, the fields, a button. run gets the values and signs in. more goes below the button.
   function show(title, words, fields, button, run, after, more) {
     const note = h("p", { className: "sign-note", role: "alert" }), b = h("button", { className: "btn primary", textContent: button });
@@ -2144,7 +2142,7 @@ const Sign = (() => {
     };
     signIn(unsaved ? "You were signed out. The changes on this page are saved once you're back." : "You were signed out.", { value: self.me.name }, back, aside);
   };
-  Object.assign(self, { values, user, fresh, or, first, through });
+  Object.assign(self, { values, user, fresh, or, through });
   self.out = async () => { await saving.catch(() => {}); await Hitsu.ask("session", { method: "DELETE" }); self.me = null; enter(); };
   return self;
 })();
@@ -2219,13 +2217,15 @@ const Welcome = (() => {
   draw.account = () => {
     if (Sign.me) return ["Your account", p("Signed in as ", h("b", { textContent: Sign.me.name }), "."), h("p", { className: "hint", textContent: "The password, signed-in devices and tokens are in Settings, Account." })];
     const { name, other, said } = making, by = Sign.oidc?.name, note = h("p", { className: "sign-note", role: "alert", textContent: said || "" });
-    const form = Sign.passwords ? h("form", { className: "sign-fields", noValidate: true }, other && Sign.first("Continue with " + by, `The ${by} login opens the account. No password needed here.`, "or with a password", other), Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), note, h("button", { hidden: true })) : h("form", { className: "sign-fields" }, note);
+    // its button is right below the fields, not in the corner with Next: with the provider's there alone, that one looked like it
+    const go = h("button", { className: "btn primary sign-go", textContent: Sign.passwords ? "Make the account" : "Continue with " + by });
+    const form = Sign.passwords ? h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), note, go, other && Sign.or("Continue with " + by, other)) : h("form", { className: "sign-fields" }, note, go);
     form.addEventListener("submit", e => { e.preventDefault(); make(); }); setTimeout(() => [...form.elements].find(x => x.matches("input") && !x.readOnly)?.focus(), 0);
     return [name ? `Welcome, ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
       h("h3", { textContent: !name ? "Make the first account" : Sign.passwords ? "Choose your password" : `Sign in with ${by}` }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), name && !Sign.passwords && p(`Your ${by} login opens this account from then on.`), form];
   };
   async function make() {
-    const form = body.querySelector("form"), note = form.querySelector(".sign-note"), next = $("welcome-next"); if (next.disabled) return; const v = Sign.passwords ? Sign.values(form, note) : {}; if (!v) return;
+    const form = body.querySelector("form"), note = form.querySelector(".sign-note"), next = form.querySelector(".sign-go"); if (next.disabled) return; const v = Sign.passwords ? Sign.values(form, note) : {}; if (!v) return;
     next.disabled = true; try { if (!Sign.passwords) { await making.other(); setTimeout(() => next.disabled = false, 1500); return; } await making.run(v); making.done(); } catch (e) { note.textContent = String(e?.message || e); next.disabled = false; }
   }
   // resolves once the account is there; the page then loads the library, and goes on with the next step
@@ -2283,12 +2283,12 @@ const Welcome = (() => {
     at = Math.max(0, Math.min(STEPS.length - 1, k)); const [title, ...kids] = draw[STEPS[at][0]]();
     body.replaceChildren(h("h2", { id: "welcome-title", textContent: title }), ...kids.filter(Boolean)); body.dataset.step = STEPS[at][0]; body.scrollTop = 0;
     $("welcome-steps").replaceChildren(...STEPS.map(([, t], n) => { const b = h("button", { type: "button", onclick: () => show(n) }, h("i", { textContent: n + 1 }), h("span", { textContent: t })); if (n === at) b.setAttribute("aria-current", "step"); b.classList.toggle("done", n < at); b.disabled = H && !Sign.me && n > 0; return h("li", {}, b); }));
-    const last = at === STEPS.length - 1, signing = H && !Sign.me; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || signing || ui.welcomed; $("welcome-next").disabled = false; $("welcome-next").textContent = last ? "Open Hakobune" : signing ? (Sign.passwords ? "Make the account" : `Continue with ${Sign.oidc.name}`) : "Next";
+    const last = at === STEPS.length - 1, signing = H && !Sign.me; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || signing || ui.welcomed; $("welcome-next").textContent = last ? "Open Hakobune" : "Next"; $("welcome-next").parentElement.style.display = signing ? "none" : "";
     if (focus && !signing) body.focus({ preventScroll: true });
   }
   function close() { if (!dlg.open) return; ui.welcomed = true; keepUi(); dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; Wall.reset(); render(); Wall.reveal(); }
   function open() { if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel(); for (const e of behind()) e.inert = true; if (!dlg.open) dlg.show(); show(H ? 1 : 0); }
-  $("welcome-next").addEventListener("click", () => H && !Sign.me ? make() : at === STEPS.length - 1 ? close() : show(at + 1)); $("welcome-back").addEventListener("click", () => show(at - 1)); $("welcome-skip").addEventListener("click", close);
+  $("welcome-next").addEventListener("click", () => at === STEPS.length - 1 ? close() : show(at + 1)); $("welcome-back").addEventListener("click", () => show(at - 1)); $("welcome-skip").addEventListener("click", close);
   $("welcome-again").addEventListener("click", open);
   return { open, close, show, account };
 })();
