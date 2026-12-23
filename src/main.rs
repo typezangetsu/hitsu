@@ -7,13 +7,18 @@
 //!   HITSU_DATA   the data folder (default ./hitsu-data; /data in the container)
 //!   HITSU_ADDR   where to listen (default 0.0.0.0:8550)
 //!   HITSU_HOSTS  names it may be reached by besides IP addresses and localhost, comma-separated (hitsu.example.com)
+//!   HITSU_PROXIES  addresses of reverse proxies in front of it, comma-separated: from these X-Forwarded-For is believed
 //!
-//! This version has one library and no sign-in: keep it on your home network, or behind a reverse proxy that asks
-//! for a login. Accounts come later.
+//! Everything needs a login (people.rs) except the page itself, signing in, and asking whether this is a Hitsu. Each
+//! account has a library folder of its own; the game list is shared.
+//!   hitsu reset-password <name>   prints a link to choose a new password with
+
+mod people;
 
 use hakobune_core::{self as core, gamesdb};
 use include_dir::{include_dir, Dir};
-use serde_json::json;
+use people::{By, Login, No, People};
+use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
     net::IpAddr,
@@ -37,6 +42,8 @@ const MAX_IMPORT: u64 = 250_000_000;
 struct Hitsu {
     dir: PathBuf,
     hosts: Vec<String>,
+    proxies: Vec<IpAddr>,
+    people: People,
     /// one save at a time
     saving: Mutex<()>,
     games: Arc<gamesdb::Progress>,
@@ -78,15 +85,52 @@ fn failed(e: String) -> Answer {
     Answer::text(if missing { 404 } else { 400 }, e)
 }
 
+/// A problem with accounts, for the person or for the log.
+fn refused(no: No) -> Answer {
+    match no {
+        No::Said(s) => Answer::text(400, s),
+        No::Wait(s) => Answer::text(429, format!("Too many wrong passwords. Try again in {s} seconds.")).with("Retry-After", s.to_string()),
+        No::Broken(s) => {
+            eprintln!("Hitsu's accounts: {s}");
+            Answer::text(500, "Hitsu can't read or save its accounts. Its log says why.")
+        }
+    }
+}
+
+fn list(name: &str) -> Vec<String> {
+    let all = std::env::var(name).unwrap_or_default();
+    all.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect()
+}
+
+/// `hitsu` alone is the server; anything after it is one of these.
+fn command(dir: &Path, args: &[String]) -> i32 {
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["--version" | "-V"] => println!("Hitsu {VERSION} (Hakobune {})", HAKOBUNE.trim()),
+        ["reset-password", name] => match People::open(dir).invite_by_name(name) {
+            Ok(code) => println!("Open Hitsu in a browser with this at the end of its address, within 7 days:\n\n  /#invite={code}\n\nIt works once. {name} chooses a new password there and is signed out everywhere else."),
+            Err(No::Said(s) | No::Broken(s)) => {
+                eprintln!("{s}");
+                return 1;
+            }
+            Err(No::Wait(_)) => return 1,
+        },
+        _ => {
+            println!("Hitsu {VERSION}: the self-hosted server for Hakobune\n\n  hitsu                          run the server (HITSU_DATA, HITSU_ADDR, HITSU_HOSTS, HITSU_PROXIES)\n  hitsu reset-password <name>    a link to choose a new password with\n  hitsu --version");
+            return i32::from(!matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help")));
+        }
+    }
+    0
+}
+
 fn main() {
     let dir = PathBuf::from(std::env::var("HITSU_DATA").unwrap_or_else(|_| "hitsu-data".into()));
     let addr = std::env::var("HITSU_ADDR").unwrap_or_else(|_| "0.0.0.0:8550".into());
-    let hosts = std::env::var("HITSU_HOSTS")
-        .unwrap_or_default()
-        .split(',')
-        .map(|h| h.trim().to_ascii_lowercase())
-        .filter(|h| !h.is_empty())
-        .collect();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        std::process::exit(command(&dir, &args));
+    }
+    let hosts = list("HITSU_HOSTS");
+    let proxies = list("HITSU_PROXIES").iter().filter_map(|p| p.parse().map_err(|_| eprintln!("HITSU_PROXIES: {p} isn't an IP address")).ok()).collect();
     if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
         eprintln!("Hitsu can't use the data folder {}: {e}", dir.display());
         std::process::exit(1);
@@ -98,8 +142,13 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let hitsu = Arc::new(Hitsu { dir, hosts, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
+    let hitsu = Arc::new(Hitsu { people: People::open(&dir), dir, hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
     eprintln!("Hitsu {VERSION} (Hakobune {}) on http://{addr}, data in {}", HAKOBUNE.trim(), hitsu.dir.display());
+    match hitsu.people.none_yet() {
+        Ok(true) => eprintln!("There are no accounts yet: open Hitsu in a browser and make the first one now. Whoever does becomes its admin."),
+        Err(No::Broken(e)) => eprintln!("Hitsu's accounts: {e}. Nobody can sign in until that's put right."),
+        _ => {}
+    }
     let workers: Vec<_> = (0..WORKERS)
         .map(|_| {
             let (server, hitsu) = (Arc::clone(&server), Arc::clone(&hitsu));
@@ -243,11 +292,196 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
     if method != Method::Get && method != Method::Head && header(request, "X-Hitsu") != Some("1") {
         return Answer::text(403, "missing the X-Hitsu header");
     }
-    let dir = hitsu.dir.as_path();
     let method = if method == Method::Head { Method::Get } else { method };
     let parts: Vec<&str> = api.split('/').collect();
-    match (&method, parts.as_slice()) {
-        (Method::Get, ["info"]) => Answer::json(json!({ "app": "Hitsu", "version": VERSION, "hakobune": HAKOBUNE.trim(), "data": dir.display().to_string() })),
+    if let Some(a) = open_to_all(hitsu, request, &method, &parts) {
+        return a;
+    }
+    let login = match login(hitsu, request) {
+        Ok(Some(l)) => l,
+        Ok(None) => return Answer::text(401, "Sign in to Hitsu first. The Hakobune app needs version 0.18.0 or newer for that."),
+        Err(no) => return refused(no),
+    };
+    if let Some(a) = accounts(hitsu, request, &method, &parts, &login) {
+        return a;
+    }
+    let dir = login.person.dir(&hitsu.dir);
+    if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
+        return Answer::text(500, format!("this account's folder can't be used: {e}"));
+    }
+    library(hitsu, request, &method, &parts, &url, &dir, &login)
+}
+
+/// The secret in a "Bearer" header. Other kinds belong to a reverse proxy in front and mean nothing here.
+fn bearer(request: &Request) -> Option<String> {
+    let (kind, secret) = header(request, "Authorization")?.trim().split_once(' ')?;
+    kind.eq_ignore_ascii_case("bearer").then(|| secret.trim().to_string())
+}
+
+fn over_https(request: &Request) -> bool {
+    header(request, "X-Forwarded-Proto").is_some_and(|p| p.trim().eq_ignore_ascii_case("https"))
+}
+
+/// Over https the browser itself makes sure that no other name under the same domain can set this cookie (__Host-).
+fn cookie_name(request: &Request) -> &'static str {
+    if over_https(request) { "__Host-hitsu" } else { "hitsu" }
+}
+
+fn cookie(request: &Request, name: &str) -> Option<String> {
+    header(request, "Cookie")?.split(';').find_map(|c| c.trim().split_once('=').filter(|(k, _)| *k == name).map(|(_, v)| v.to_string()))
+}
+
+/// Signs this browser in (or out, with no secret).
+fn with_cookie(a: Answer, request: &Request, secret: Option<&str>) -> Answer {
+    let secure = if over_https(request) { "; Secure" } else { "" };
+    let age = if secret.is_some() { 400 * 86_400 } else { 0 };
+    a.with("Set-Cookie", format!("{}={}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}", cookie_name(request), secret.unwrap_or("")))
+}
+
+fn login(hitsu: &Hitsu, request: &Request) -> Result<Option<Login>, No> {
+    match bearer(request) {
+        Some(token) => hitsu.people.login(None, Some(&token)),
+        None => hitsu.people.login(cookie(request, cookie_name(request)).as_deref(), None),
+    }
+}
+
+/// Where a request comes from, for counting wrong passwords: the last address a known proxy vouches for.
+fn from(hitsu: &Hitsu, request: &Request) -> String {
+    let Some(peer) = request.remote_addr().map(|a| a.ip().to_canonical()) else { return "?".into() };
+    let said = header(request, "X-Forwarded-For").filter(|_| hitsu.proxies.contains(&peer));
+    let real = said.and_then(|f| f.split(',').rev().filter_map(|a| a.trim().parse::<IpAddr>().ok()).find(|a| !hitsu.proxies.contains(a)));
+    real.unwrap_or(peer).to_string()
+}
+
+fn asked(request: &mut Request) -> Result<Value, Answer> {
+    let b = body(request, 20_000)?;
+    serde_json::from_slice(&b).map_err(|e| Answer::text(400, e.to_string()))
+}
+
+/// What works without a login: is this a Hitsu, and signing in.
+fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]) -> Option<Answer> {
+    let people = &hitsu.people;
+    let signs_in = matches!((method, parts), (Method::Post, ["session"] | ["session", "first"] | ["session", "invite"]));
+    let ask = if signs_in {
+        match asked(request) {
+            Ok(v) => v,
+            Err(a) => return Some(a),
+        }
+    } else {
+        Value::Null
+    };
+    let s = |k: &str| ask[k].as_str().unwrap_or("");
+    let agent = header(request, "User-Agent").unwrap_or("").to_string();
+    let signed_in = |r: Result<String, No>| match r {
+        Ok(secret) => with_cookie(Answer::none(), request, Some(&secret)),
+        Err(no) => refused(no),
+    };
+    Some(match (method, parts) {
+        (Method::Get, ["info"]) => {
+            let mut v = json!({ "app": "Hitsu", "version": VERSION, "hakobune": HAKOBUNE.trim(), "logins": true });
+            if let Ok(Some(l)) = login(hitsu, request) {
+                v["data"] = json!(l.person.dir(&hitsu.dir).display().to_string());
+            }
+            Answer::json(v)
+        }
+        (Method::Get, ["session"]) => {
+            let state = people.none_yet().and_then(|first| Ok((first, login(hitsu, request)?)));
+            match state {
+                Ok((first, l)) => Answer::json(json!({
+                    "first": first,
+                    "person": l.map(|l| json!({ "id": l.person.id, "name": l.person.name, "admin": l.person.admin })),
+                }))
+                .with("Cache-Control", "no-store"),
+                Err(no) => refused(no),
+            }
+        }
+        (Method::Post, ["session"]) => {
+            let from = from(hitsu, request);
+            let r = people.sign_in(s("name"), s("password"), &from, &agent);
+            if r.is_err() {
+                eprintln!("sign-in refused, from {from}");
+            }
+            signed_in(r)
+        }
+        (Method::Post, ["session", "first"]) => signed_in(people.first(s("name"), s("password"), &agent)),
+        // without a password: whose invite is this?
+        (Method::Post, ["session", "invite"]) if ask["password"].is_null() => {
+            people.invited(s("code")).map_or_else(refused, |p| Answer::json(json!({ "name": p.name, "new": p.password.is_none() })))
+        }
+        (Method::Post, ["session", "invite"]) => signed_in(people.accept(s("code"), s("password"), &agent)),
+        _ => return None,
+    })
+}
+
+/// One's own account, and for admins everybody's. A token reaches the library only: whoever finds one can't make
+/// themselves at home with it.
+fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str], me: &Login) -> Option<Answer> {
+    if !matches!(parts, ["session" | "account" | "people", ..]) {
+        return None;
+    }
+    let people = &hitsu.people;
+    if (method, parts) == (&Method::Delete, &["session"]) {
+        return Some(people.sign_out(&me.by).map_or_else(refused, |_| with_cookie(Answer::none(), request, None)));
+    }
+    let By::Session(here) = &me.by else {
+        return Some(Answer::text(403, "A token can't be used for accounts. Sign in to Hitsu in a browser."));
+    };
+    if parts[0] == "people" && !me.person.admin {
+        return Some(Answer::text(403, "Only an admin can do that."));
+    }
+    let ask = if matches!(method, Method::Post | Method::Put) && request.body_length() != Some(0) {
+        match asked(request) {
+            Ok(v) => v,
+            Err(a) => return Some(a),
+        }
+    } else {
+        Value::Null
+    };
+    let s = |k: &str| ask[k].as_str().unwrap_or("");
+    let id = me.person.id.as_str();
+    let done = |r: Result<(), No>| r.map_or_else(refused, |_| Answer::none());
+    let code = |r: Result<String, No>| r.map_or_else(refused, |c| Answer::json(json!({ "code": c })));
+    Some(match (method, parts) {
+        (Method::Get, ["account"]) => match people.devices(id) {
+            Ok((browsers, tokens)) => Answer::json(json!({
+                "name": me.person.name, "admin": me.person.admin, "password": me.person.password.is_some(),
+                "browsers": browsers.iter().map(|b| json!({ "id": b.id, "agent": b.agent, "made": b.made, "seen": b.seen, "here": b.id == *here })).collect::<Vec<_>>(),
+                "tokens": tokens.iter().map(|t| json!({ "id": t.id, "name": t.name, "desktop": t.desktop, "made": t.made, "seen": t.seen })).collect::<Vec<_>>(),
+            }))
+            .with("Cache-Control", "no-store"),
+            Err(no) => refused(no),
+        },
+        (Method::Put, ["account", "password"]) => {
+            let from = from(hitsu, request);
+            done(people.new_password(me, s("old"), s("new"), &from))
+        }
+        (Method::Post, ["account", "tokens"]) => people.token(id, s("name"), false).map_or_else(refused, |t| Answer::json(json!({ "token": t }))),
+        (Method::Delete, ["account", "devices", which]) => done(people.drop_device(id, which)),
+        (Method::Get, ["people"]) => match people.all() {
+            Ok(all) => Answer::json(json!(all
+                .iter()
+                .map(|(p, invited)| json!({ "id": p.id, "name": p.name, "admin": p.admin, "first": p.first, "made": p.made, "ready": p.password.is_some() || p.oidc.is_some(), "invited": invited }))
+                .collect::<Vec<_>>()))
+            .with("Cache-Control", "no-store"),
+            Err(no) => refused(no),
+        },
+        (Method::Post, ["people"]) => people.add(s("name"), ask["admin"] == true).map_or_else(refused, |(id, code)| Answer::json(json!({ "id": id, "code": code }))),
+        (Method::Post, ["people", who, "invite"]) => code(people.invite(who)),
+        (Method::Put, ["people", who]) => match ask["admin"].as_bool() {
+            Some(admin) => done(people.set_admin(who, admin)),
+            None => Answer::text(400, "missing admin: true or false"),
+        },
+        (Method::Delete, ["people", who]) => {
+            let _one = hitsu.saving.lock().unwrap_or_else(|p| p.into_inner());
+            done(people.remove(id, who))
+        }
+        _ => Answer::text(404, "no such API"),
+    })
+}
+
+/// A library and what it's looked up with. `dir` is the signed-in person's own folder.
+fn library(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str], url: &str, dir: &Path, me: &Login) -> Answer {
+    match (method, parts) {
         (Method::Get, ["library"]) => match core::read_library(dir) {
             Ok(None) => Answer::none(),
             Ok(Some(l)) => Answer::json(json!({ "text": l.text, "note": l.note, "seen": format!("{:016x}", l.seen) })),
@@ -258,7 +492,7 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
             Ok(Some(seen)) => Answer::json(json!({ "seen": format!("{seen:016x}") })),
             Err(e) => Answer::text(500, e),
         },
-        (Method::Put, ["library"]) => save_library(hitsu, request),
+        (Method::Put, ["library"]) => save_library(hitsu, request, dir, me),
         (Method::Get, ["covers"]) => Answer::json(json!(core::covers(dir))),
         (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
@@ -273,10 +507,10 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
         },
         (Method::Delete, ["covers", name]) => core::del_cover(dir, name).map_or_else(failed, |_| Answer::none()),
         (Method::Get, ["search"]) => {
-            let (site, q) = (query(&url, "site").unwrap_or_default(), query(&url, "q").unwrap_or_default());
+            let (site, q) = (query(url, "site").unwrap_or_default(), query(url, "q").unwrap_or_default());
             core::search_url(&site, &q).map_or_else(failed, |u| Answer::json(json!({ "url": u })))
         }
-        (Method::Get, ["fetch", "image"]) => match core::fetch_image(&query(&url, "url").unwrap_or_default()) {
+        (Method::Get, ["fetch", "image"]) => match core::fetch_image(&query(url, "url").unwrap_or_default()) {
             Ok(b) => Answer::bytes("application/octet-stream", b),
             Err(e) => Answer::text(502, e),
         },
@@ -296,11 +530,11 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
             Ok(b) => core::imports::open_import(&b).map_or_else(|e| Answer::text(400, e), |t| Answer::new(200, "application/json", t)),
             Err(a) => a,
         },
-        (Method::Get, ["games", "status"]) => Answer::new(200, "application/json", gamesdb::status(dir, &hitsu.games).to_string()),
+        (Method::Get, ["games", "status"]) => Answer::new(200, "application/json", gamesdb::status(&hitsu.dir, &hitsu.games).to_string()),
         (Method::Post, ["games", "fetch"]) => {
-            let date = query(&url, "date").unwrap_or_default();
+            let date = query(url, "date").unwrap_or_default();
             if hitsu.games.start() {
-                let (dir, games) = (dir.to_path_buf(), Arc::clone(&hitsu.games));
+                let (dir, games) = (hitsu.dir.clone(), Arc::clone(&hitsu.games));
                 thread::spawn(move || {
                     let result = gamesdb::refresh(&dir, &games, &date);
                     games.finish(result);
@@ -309,7 +543,7 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
             Answer::none()
         }
         (Method::Get, ["games", "platform"]) => {
-            gamesdb::platform(dir, &query(&url, "name").unwrap_or_default()).map_or_else(failed, |t| Answer::new(200, "application/json", t))
+            gamesdb::platform(&hitsu.dir, &query(url, "name").unwrap_or_default()).map_or_else(failed, |t| Answer::new(200, "application/json", t))
         }
         _ => Answer::text(404, "no such API"),
     }
@@ -320,7 +554,7 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
 /// library as it is now, for the page to combine with its own and send again (X-Hitsu-Merge: 1 says it can; a page from
 /// before 0.2.0 gets a sentence to show). X-Hitsu-Keep: 1 keeps the version this save replaces in Backups, for when both
 /// sides had changed the same thing; the answer names it.
-fn save_library(hitsu: &Hitsu, request: &mut Request) -> Answer {
+fn save_library(hitsu: &Hitsu, request: &mut Request, dir: &Path, me: &Login) -> Answer {
     let seen = header(request, "X-Hitsu-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
     let date = header(request, "X-Hitsu-Date").unwrap_or("").to_string();
     let merges = header(request, "X-Hitsu-Merge") == Some("1");
@@ -334,11 +568,15 @@ fn save_library(hitsu: &Hitsu, request: &mut Request) -> Answer {
         _ => return Answer::text(400, "that isn't a library"),
     };
     let _one = hitsu.saving.lock().unwrap_or_else(|p| p.into_inner());
-    match core::library_seen(&hitsu.dir) {
+    // removed while this was on its way: nothing is written into a folder that was just set aside
+    if !matches!(login(hitsu, request), Ok(Some(l)) if l.person.id == me.person.id) {
+        return Answer::text(401, "Sign in to Hitsu first.");
+    }
+    match core::library_seen(dir) {
         Ok(now) if now.is_none() || now == seen => {}
         Ok(_) if !merges => return Answer::text(409, "The library was changed on another device since this page opened it. Reload the page, then make the change again."),
         Ok(_) => {
-            return match core::read_library(&hitsu.dir) {
+            return match core::read_library(dir) {
                 Ok(Some(l)) => Answer { status: 409, ..Answer::json(json!({ "text": l.text, "note": l.note, "seen": format!("{:016x}", l.seen) })) },
                 Ok(None) => Answer::text(500, "the library disappeared while it was being saved"),
                 Err(e) => Answer::text(500, e),
@@ -348,7 +586,7 @@ fn save_library(hitsu: &Hitsu, request: &mut Request) -> Answer {
     }
     // not telling the core what was seen makes it keep the version it replaces
     let seen = if keep { None } else { seen };
-    match core::write_library(&hitsu.dir, seen, &text, &date) {
+    match core::write_library(dir, seen, &text, &date) {
         Ok(s) => Answer::json(json!({ "other": s.other, "seen": format!("{:016x}", s.seen) })),
         Err(e) => Answer::text(500, e),
     }
@@ -383,6 +621,7 @@ fn file(path: Result<PathBuf, String>, name: &str) -> Answer {
             let kind = kind_of(name);
             Answer::bytes(if kind.starts_with("image/") { kind } else { "application/octet-stream" }, b)
                 .with("Cache-Control", "private, max-age=31536000, immutable")
+                .with("Vary", "Cookie, Authorization")
                 .with("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
         }
         Err(e) => failed(e),
@@ -423,7 +662,7 @@ mod tests {
     use super::*;
 
     fn hitsu(hosts: &[&str]) -> Hitsu {
-        Hitsu { dir: PathBuf::new(), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
+        Hitsu { dir: PathBuf::new(), proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
     }
 
     #[test]
