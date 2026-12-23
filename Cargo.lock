@@ -243,7 +243,9 @@ dependencies = [
 name = "hakobune-core"
 version = "0.17.0"
 dependencies = [
+ "base64",
  "quick-xml",
+ "ring",
  "rusqlite",
  "serde_json",
  "ureq",

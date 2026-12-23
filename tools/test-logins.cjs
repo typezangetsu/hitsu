@@ -20,7 +20,7 @@ const jar = r => r.set.split(";")[0];
   await new Promise((res, rej) => { server.stderr.on("data", d => { log += d; if (/on http/.test(log)) res(); }); server.on("exit", c => rej(new Error("hitsu exited " + c))); });
   try {
     const src = fs.readFileSync(path.join(__dirname, "../src/main.rs"), "utf8").split("#[cfg(test)]")[0];
-    const open = new Set(["GET info", "GET session", "POST session", "POST session/first", "POST session/invite", "POST oidc/start", "GET oidc/callback"]);
+    const open = new Set(["GET info", "GET session", "POST session", "POST session/first", "POST session/invite", "POST session/app", "POST oidc/start", "GET oidc/callback"]);
     const routes = [...src.matchAll(/\(Method::(\w+), \[([^\]]+)\]/g)].map(m => [m[1].toUpperCase(), m[2].split(",").map(s => s.trim()).map(s => s.startsWith('"') ? s.slice(1, -1) : "x.png").join("/")]);
     routes.push(["DELETE", "session"]);
     const closed = routes.filter(([m, p]) => !open.has(`${m} ${p}`));
@@ -67,6 +67,13 @@ const jar = r => r.set.split(";")[0];
     await ask("DELETE", "account/devices/" + acc.tokens[0].id, { cookie: ann }); ok("nobody signs out somebody else's token", (await ask("GET", "library", { token: tok })).status === 200);
     await ask("DELETE", "account/devices/" + acc.tokens[0].id, { cookie: bob }); ok("a removed token is over at once", (await ask("GET", "library", { token: tok })).status === 401);
     ok("no answer or file holds a password, cookie or token", ![JSON.stringify(acc), fs.readFileSync(path.join(data, "accounts.json"), "utf8")].some(t => ["bobs password", bob.split("=")[1], tok, annTok].some(x => t.includes(x))) && !JSON.stringify(acc).includes("hash"));
+
+    // the desktop app: Allow in the browser, a code, and the secret behind the challenge
+    const crypto = require("crypto"), verifier = crypto.randomBytes(48).toString("base64url"), challenge = crypto.createHash("sha256").update(verifier).digest("base64url"), allow = async () => (await ask("POST", "account/apps", { cookie: bob, body: { challenge, name: "desk" } })).json.code;
+    let c = await allow(); const stolen = await ask("POST", "session/app", { body: { code: c, verifier: "x".repeat(64) } }), after = await ask("POST", "session/app", { body: { code: c, verifier } });
+    ok("a code is worth nothing without the app's secret, and is spent by trying", stolen.status === 400 && after.status === 400, [stolen.status, after.status]);
+    c = await allow(); const desk = await ask("POST", "session/app", { body: { code: c, verifier } }); ok("the app gets a token for the person who pressed Allow", desk.json?.person.name === "Bob" && (await ask("GET", "library", { token: desk.json.token })).text.includes("Rez"), desk);
+    ok("the code works once", (await ask("POST", "session/app", { body: { code: c, verifier } })).status === 400); ok("the app can sign itself out", (await ask("DELETE", "session", { token: desk.json.token })).status === 204 && (await ask("GET", "library", { token: desk.json.token })).status === 401);
 
     // guessing
     const guess = async (who, from) => (await ask("POST", "session", { body: { name: who, password: "nope nope" }, headers: { "X-Forwarded-For": from } }));

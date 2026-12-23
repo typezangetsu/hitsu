@@ -33,6 +33,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
+    time::{Duration, Instant},
 };
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -56,9 +57,20 @@ struct Hitsu {
     url: Option<String>,
     oidc: Option<Oidc>,
     passwords: bool,
+    /// the desktop app's sign-ins between Allow in the browser and the app fetching its token
+    apps: Mutex<Vec<Asking>>,
     /// one save at a time
     saving: Mutex<()>,
     games: Arc<gamesdb::Progress>,
+}
+
+struct Asking {
+    /// SHA-256 of the code
+    code: String,
+    challenge: String,
+    person: String,
+    name: String,
+    since: Instant,
 }
 
 /// An answer: status, content type, body, and extra headers.
@@ -168,7 +180,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let hitsu = Arc::new(Hitsu { people: People::open(&dir), dir, url, oidc, passwords, hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
+    let hitsu = Arc::new(Hitsu { people: People::open(&dir), dir, url, oidc, passwords, apps: Default::default(), hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
     eprintln!("Hitsu {VERSION} (Hakobune {}) on http://{addr}, data in {}", HAKOBUNE.trim(), hitsu.dir.display());
     match hitsu.people.none_yet() {
         Ok(true) => eprintln!("There are no accounts yet: open Hitsu in a browser and make the first one now. Whoever does becomes its admin."),
@@ -484,7 +496,7 @@ fn asked(request: &mut Request) -> Result<Value, Answer> {
 /// What works without a login: is this a Hitsu, and signing in.
 fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]) -> Option<Answer> {
     let people = &hitsu.people;
-    let signs_in = matches!((method, parts), (Method::Post, ["session"] | ["session", "first"] | ["session", "invite"] | ["oidc", "start"]));
+    let signs_in = matches!((method, parts), (Method::Post, ["session"] | ["session", "first"] | ["session", "invite"] | ["session", "app"] | ["oidc", "start"]));
     let ask = if signs_in {
         match asked(request) {
             Ok(v) => v,
@@ -531,6 +543,23 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
                 eprintln!("sign-in refused, from {from}");
             }
             signed_in(r)
+        }
+        // the app brings the code from the browser and the secret behind its challenge (PKCE); each code works once
+        (Method::Post, ["session", "app"]) => {
+            let mut apps = hitsu.apps.lock().unwrap_or_else(|p| p.into_inner());
+            apps.retain(|a| a.since.elapsed() < Duration::from_secs(120));
+            let code = people::sha(s("code"));
+            let found = apps.iter().position(|a| a.code == code).map(|n| apps.remove(n));
+            drop(apps);
+            let Some(a) = found.filter(|a| people::sha(s("verifier")) == a.challenge) else {
+                return Some(Answer::text(400, "That sign-in is too old or was used already. Connect once more in Hakobune."));
+            };
+            let made = people.token(&a.person, &a.name, true).and_then(|token| Ok((people.login(None, Some(&token))?, token)));
+            match made {
+                Ok((Some(l), token)) => Answer::json(json!({ "token": token, "person": { "id": l.person.id, "name": l.person.name } })).with("Cache-Control", "no-store"),
+                Ok((None, _)) => Answer::text(400, "That account isn't here any more."),
+                Err(no) => refused(no),
+            }
         }
         (Method::Post, ["session", "first"]) => signed_in(people.first(s("name"), s("password"), &agent)),
         // without a password: whose invite is this?
@@ -588,6 +617,21 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
             done(people.new_password(me, s("old"), s("new"), &from))
         }
         (Method::Post, ["account", "tokens"]) => people.token(id, s("name"), false).map_or_else(refused, |t| Answer::json(json!({ "token": t }))),
+        // Allow was pressed for the desktop app on this computer
+        (Method::Post, ["account", "apps"]) => {
+            let (challenge, name) = (s("challenge"), s("name").trim());
+            if challenge.len() != 43 || name.is_empty() {
+                return Some(Answer::text(400, "missing challenge or name"));
+            }
+            let secret = people::random(32);
+            let mut apps = hitsu.apps.lock().unwrap_or_else(|p| p.into_inner());
+            apps.retain(|a| a.since.elapsed() < Duration::from_secs(120));
+            if apps.len() >= 100 {
+                apps.remove(0);
+            }
+            apps.push(Asking { code: people::sha(&secret), challenge: challenge.into(), person: id.into(), name: name.into(), since: Instant::now() });
+            Answer::json(json!({ "code": secret })).with("Cache-Control", "no-store")
+        }
         (Method::Delete, ["account", "devices", which]) => done(people.drop_device(id, which)),
         (Method::Get, ["people"]) => match people.all() {
             Ok(all) => Answer::json(json!(all
@@ -794,7 +838,7 @@ mod tests {
     use super::*;
 
     fn hitsu(hosts: &[&str]) -> Hitsu {
-        Hitsu { dir: PathBuf::new(), url: None, oidc: None, passwords: true, proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
+        Hitsu { dir: PathBuf::new(), url: None, oidc: None, passwords: true, apps: Default::default(), proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
     }
 
     #[test]

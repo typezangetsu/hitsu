@@ -12,6 +12,7 @@ use std::{
 
 pub mod gamesdb;
 pub mod hitsu;
+mod signin;
 pub mod imports;
 
 pub const BACKUPS: &str = "Backups";

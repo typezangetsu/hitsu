@@ -442,10 +442,10 @@ const Others = (() => {
    app's own side (core/src/hitsu.rs): this page may only reach a few addresses. ---------- */
 const Sync = (() => {
   const NEWEST = 2, ask = (what, args = {}) => T.core.invoke("hitsu", { what, with: args });
-  const self = { on: false, url: "", kind: "off", text: "", waiting: 0, last: "" };
+  const self = { on: false, url: "", who: "", kind: "off", text: "", waiting: 0, last: "" };
   let base = null, seen = "", gone = new Set(), there = null, text = "", keep = false, clashed = false, running = null, again = false, epoch = 0;
   const pictures = l => new Set(Merge.TABS.flatMap(c => (Array.isArray(l?.[c]) ? l[c] : []).flatMap(i => i ? picturesOf(i) : [])).filter(n => typeof n === "string"));
-  function say(kind, words = "") { self.kind = kind; self.text = words; self.waiting = self.on && text && (kind === "away" || kind === "problem") ? Merge.differs(base, JSON.parse(text)) : 0; self.draw?.(); }
+  function say(kind, words = "") { self.kind = kind; self.text = words; self.waiting = self.on && text && (kind === "away" || kind === "problem" || kind === "out") ? Merge.differs(base, JSON.parse(text)) : 0; self.draw?.(); }
   // several at once, in order; stops at the first that fails
   async function each(names, what, words) {
     let k = 0, done = 0; const mine = epoch, lane = async () => { while (k < names.length) { const n = names[k++]; const ok = await ask(what, { name: n }); if (mine !== epoch) throw STOPPED; if (ok && what === "send_cover") there?.add(n); if (++done % 5 === 0 || done === names.length) say("busy", `${words} ${done} of ${names.length}`); } };
@@ -498,14 +498,22 @@ const Sync = (() => {
     const mine = epoch;
     return running = (async () => {
       try { do { again = false; await round(first); } while (again && mine === epoch); if (mine === epoch) { self.last = new Date().toISOString(); say("ok"); } }
-      catch (e) { if (mine === epoch) { const t = String(e?.message || e); say(/^Hitsu can't be reached/.test(t) ? "away" : "problem", t); } }
+      catch (e) { if (mine === epoch) { const t = String(e?.message || e); say(/^Hitsu can't be reached/.test(t) ? "away" : /^Signed out of Hitsu/.test(t) ? "out" : "problem", t); } }
       finally { running = null; }
       if (again && mine === epoch && self.kind === "ok") return self.now();
     })();
   };
-  self.saved = t => { text = t; if (self.on) { clearTimeout(self.t); self.t = setTimeout(self.now, 400); if (self.kind === "away" || self.kind === "problem") say(self.kind, self.text); } };
+  self.saved = t => { text = t; if (self.on) { clearTimeout(self.t); self.t = setTimeout(self.now, 400); if (["away", "problem", "out"].includes(self.kind)) say(self.kind, self.text); } };
   self.dropped = name => { if (self.on && !gone.has(name)) { gone.add(name); ask("gone", { names: [...gone] }).catch(() => {}); } };
   self.check = url => ask("check", { url });
+  // signing in happens in the browser (core/src/signin.rs): signin → the page it opened, signed → who it is, once it's done
+  self.signin = url => ask("signin", { url }); self.signed = () => ask("signed"); self.stopSignin = () => ask("signin_stop"); self.signout = url => ask("signout", { url });
+  // signed in again. A connection from before Hitsu had accounts becomes this person's: combined afresh, nothing counts as deleted
+  self.back = async () => {
+    if ((await ask("state"))?.person?.id) return self.now();
+    if (running) { epoch++; await running.catch(() => {}); } epoch++;
+    await keepHere(); await ask("claim"); base = null; seen = ""; gone = new Set(); there = null; keep = true; clashed = false; self.who = (await ask("state")).person?.name || ""; say("busy", "Connecting"); await self.now(true);
+  };
   self.peek = async url => { const r = await ask("library", { url }); return r && { ...r, lib: JSON.parse(r.text) }; };
   // how: "combine" (same: [[id here, id there]…], pairs that are one and the same copy), "mine" or "theirs". The version that
   // gives way is kept in Backups here, and on Hitsu as well.
@@ -516,12 +524,12 @@ const Sync = (() => {
     if (found && how === "mine") { base = found.lib; seen = found.seen; await ask("settle", { text: found.text, seen }); }
     else if (found && how === "theirs") { base = JSON.parse(text); keep = false; await ask("settle", { text, seen: "" }); }
     else if (found && same.length) { const to = new Map(same), taken = new Set(Merge.TABS.flatMap(c => lib[c].map(i => i.id))); for (const c of Merge.TABS) for (const i of lib[c]) if (to.has(i.id) && !taken.has(to.get(i.id))) { const id = to.get(i.id); if (ui.sel === i.id) ui.sel = id; i.id = id; } await keepHere(); }
-    self.on = true; self.url = url; say("busy", "Connecting"); await self.now(true);
+    self.on = true; self.url = url; self.who = (await ask("state")).person?.name || ""; say("busy", "Connecting"); await self.now(true);
   };
   self.disconnect = async () => { epoch++; self.on = false; self.url = ""; clearTimeout(self.t); await ask("disconnect"); base = null; seen = ""; gone.clear(); there = null; keep = false; say("off"); };
   self.start = async () => {
     if (!T) return;
-    try { const s = await ask("state"); if (s) { const b = await ask("base"); base = b ? JSON.parse(b) : null; seen = base ? s.seen || "" : ""; gone = new Set(s.gone || []); self.on = true; self.url = s.url; text = JSON.stringify(lib, null, 1); say("busy", "Connecting"); self.now(); } } catch (e) { say("problem", String(e)); }
+    try { const s = await ask("state"); if (s) { const b = await ask("base"); base = b ? JSON.parse(b) : null; seen = base ? s.seen || "" : ""; gone = new Set(s.gone || []); self.on = true; self.url = s.url; self.who = s.person?.name || ""; text = JSON.stringify(lib, null, 1); say("busy", "Connecting"); self.now(); } } catch (e) { say("problem", String(e)); }
     setInterval(() => document.hidden || self.now(), 30000); for (const on of ["focus", "online"]) addEventListener(on, () => self.now()); document.addEventListener("visibilitychange", () => document.hidden || self.now());
   };
   return self;
@@ -1933,20 +1941,42 @@ const LinkBox = (() => {
   }
   function states() {
     const { kind, text, waiting } = Sync, wait = waiting ? `, ${plural(waiting, "change")} waiting` : "";
-    return kind === "ok" ? ["Connected", ""] : kind === "busy" ? [text || "Connecting", ""] : kind === "away" ? ["Offline" + wait, `${text}. Changes are kept here and sent when it's back.`] : ["Problem" + wait, text];
+    return kind === "ok" ? ["Connected", ""] : kind === "busy" ? [text || "Connecting", ""] : kind === "out" ? ["Signed out" + wait, "Sign in again to go on syncing. Changes are kept here until then."] : kind === "away" ? ["Offline" + wait, `${text}. Changes are kept here and sent when it's back.`] : ["Problem" + wait, text];
   }
   function mount(box) {
-    let found = null, url = "", busy = false, how = "combine", note = "", typed = "", pressing = false;
+    let found = null, url = "", busy = false, how = "combine", note = "", typed = "", pressing = false, asking = null, signed = false;
     const say = (t, bad) => { note = t; const n = box.querySelector(".link-note"); if (n) { n.textContent = t; n.classList.toggle("bad", !!bad); } };
     async function go(run) { if (busy) return; busy = true; for (const b of box.querySelectorAll("button")) b.disabled = true; try { await run(); } catch (e) { busy = false; draw(); say(String(e?.message || e), true); return; } busy = false; draw(); }
+    // what's on the server at url, and then: connect, or ask what should happen to two libraries
+    async function look() {
+      const there = await Sync.peek(url), n = there ? allTitles(there.lib) : 0, here = allTitles(lib); found = there;
+      if (n && here) { how = "combine"; note = ""; return; }
+      say("Connecting…"); await Sync.connect(url, there && !here ? "theirs" : there ? "mine" : "combine", there); found = null; note = "";
+    }
+    // the browser is opened to sign in there; then goes on once somebody pressed Allow
+    async function signIn(then) {
+      const mine = asking = { open: (await Sync.signin(url)).open, then }; note = "";
+      (async () => {
+        for (;;) {
+          await new Promise(ok => setTimeout(ok, 600)); if (asking !== mine) return;
+          if (!box.isConnected) { asking = null; Sync.stopSignin(); return; }
+          let who; try { who = await Sync.signed(); } catch (e) { if (asking === mine) { asking = null; draw(); say(String(e?.message || e), true); } return; }
+          if (who && asking === mine) { asking = null; signed = true; return go(then); }
+        }
+      })();
+    }
+    function waitingFor() {
+      const at = h("input", { type: "text", readOnly: true, value: asking.open, ariaLabel: "Address to sign in at", onfocus: () => at.select() }), then = asking.then;
+      return [h("p", { className: "hint", textContent: "Hitsu is open in the browser. Sign in there, then press Allow." }),
+        h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Open again", onclick: () => go(() => signIn(then)) }), h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { asking = null; note = ""; Sync.stopSignin(); draw(); } })),
+        h("p", { className: "hint", textContent: "Nothing opened? Open this address in a browser on this computer:" }), h("div", { className: "row link-form" }, at)];
+    }
     const connect = same => go(async () => { say("Connecting…"); await Sync.connect(url, found ? how : "combine", found, same); found = null; note = ""; });
     function form() {
       const input = h("input", { type: "text", inputMode: "url", placeholder: "http://192.168.1.10:8550", ariaLabel: "Address of the Hitsu server", autocomplete: "off", spellcheck: false, value: typed }), b = h("button", { type: "button", className: "btn small primary", textContent: "Connect" });
       const run = () => go(async () => {
-        typed = input.value; say("Looking for Hitsu…"); const at = await Sync.check(typed), there = await Sync.peek(at.url); url = at.url;
-        const n = there ? allTitles(there.lib) : 0, here = allTitles(lib); found = there;
-        if (n && here) { how = "combine"; note = ""; return; }
-        say("Connecting…"); await Sync.connect(url, there && !here ? "theirs" : there ? "mine" : "combine", there); found = null; note = "";
+        typed = input.value; say("Looking for Hitsu…"); const at = await Sync.check(typed); url = at.url; signed = false;
+        if (at.logins) await signIn(look); else await look();
       });
       b.addEventListener("click", run); input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); run(); } });
       return [h("div", { className: "row link-form" }, input, b)];
@@ -1966,7 +1996,7 @@ const LinkBox = (() => {
           option("theirs", "Use Hitsu's", `The ${plural(here, "title")} on this computer ${here === 1 ? "is" : "are"} replaced.`)),
         same, h("p", { className: "hint", textContent: "Whatever you choose, both libraries are first kept in Backups." }),
         h("div", { className: "row" }, h("button", { type: "button", className: "btn small primary", textContent: "Continue", onclick: () => connect([...same.querySelectorAll("input:checked")].map(c => pairs[c.dataset.pair]).map(p => [p.mine.id, p.theirs.id])) }),
-          h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { found = null; note = ""; draw(); } }))];
+          h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { found = null; note = ""; if (signed) Sync.signout(url).catch(() => {}); draw(); } }))];
     }
     // the button says what it's doing for as long as it takes, at least long enough to be seen, and the line below how it went
     async function sync(e) {
@@ -1977,18 +2007,18 @@ const LinkBox = (() => {
     function linked() {
       const [head, words] = states(), off = h("button", { type: "button", className: "btn small quiet", textContent: "Disconnect" });
       off.addEventListener("click", () => { if (off.dataset.sure) return go(async () => { await Sync.disconnect(); note = ""; }); off.dataset.sure = "1"; off.textContent = "Disconnect? The library stays here"; });
-      return [h("p", { className: "link-state", dataset: { kind: Sync.kind } }, h("b", { textContent: head }), ` ${Sync.url}`), words && h("p", { className: "hint", textContent: words }), h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Sync now", onclick: sync }), off)];
+      return [h("p", { className: "link-state", dataset: { kind: Sync.kind } }, h("b", { textContent: head }), ` ${Sync.url}${Sync.who ? ` as ${Sync.who}` : ""}`), words && h("p", { className: "hint", textContent: words }), h("div", { className: "row" }, Sync.kind === "out" ? h("button", { type: "button", className: "btn small primary", textContent: "Sign in", onclick: () => { url = Sync.url; go(() => signIn(() => Sync.back())); } }) : h("button", { type: "button", className: "btn small", textContent: "Sync now", onclick: sync }), off)];
     }
     function draw() {
-      if (busy || box.contains(document.activeElement) && document.activeElement.matches("input[type=text]") && !found && !Sync.on) return;
-      box.replaceChildren(...(Sync.on ? linked() : found ? choose() : form()).filter(Boolean), h("p", { className: "hint link-note", role: "status", textContent: note }));
+      if (busy || box.contains(document.activeElement) && document.activeElement.matches("input[type=text]") && !found && !Sync.on && !asking) return;
+      box.replaceChildren(...(asking ? waitingFor() : Sync.on ? linked() : found ? choose() : form()).filter(Boolean), h("p", { className: "hint link-note", role: "status", textContent: note }));
     }
     for (const b of boxes) if (!b.box.isConnected) boxes.delete(b);
-    boxes.add({ box, state: () => { if (pressing) return; if (!Sync.on) return draw(); if (!busy) { if (!box.querySelector("[data-sure]")) draw(); } else say(states()[0] + "…"); } }); draw();
+    boxes.add({ box, state: () => { if (pressing || asking) return; if (!Sync.on) return draw(); if (!busy) { if (!box.querySelector("[data-sure]")) draw(); } else say(states()[0] + "…"); } }); draw();
   }
   let was = "";
   Sync.draw = () => {
-    const now = JSON.stringify([Sync.on, Sync.kind, Sync.text, Sync.waiting]); if (now === was) return; was = now;
+    const now = JSON.stringify([Sync.on, Sync.who, Sync.kind, Sync.text, Sync.waiting]); if (now === was) return; was = now;
     $("sync-box").hidden = !Sync.on; if (Sync.on) { const [head, words] = states(); $("sync").textContent = `Hitsu: ${head[0].toLowerCase() + head.slice(1)}`; $("sync").title = [Sync.url, words].filter(Boolean).join("\n"); $("sync-box").dataset.kind = Sync.kind; }
     for (const b of boxes) b.state();
   };
@@ -2025,10 +2055,24 @@ const Sign = (() => {
   // the way through the OIDC provider: this page (or a tab next to it) goes there and comes back signed in. Hitsu is only
   // known there by its own address, so the way starts from that one.
   async function through(body, tab) {
-    if (location.origin !== self.oidc.url) { if (body.for === "link") throw `Open Hitsu at ${self.oidc.url} to do that.`; (tab || window).location.href = self.oidc.url + "/" + location.hash; return; }
+    if (location.origin !== self.oidc.url) { if (body.for === "link") throw `Open Hitsu at ${self.oidc.url} to do that.`; (tab || window).location.href = self.oidc.url + "/" + (location.hash || app?.hash || ""); return; }
     try { (tab || window).location.href = (await post("oidc/start", body)).url; } catch (e) { tab?.close(); throw e; }
   }
   const SAID = { failed: () => `Signing in with ${self.oidc?.name || "OIDC"} didn't work. Try again; Hitsu's log says why.`, cancelled: () => "The sign-in was cancelled.", unknown: () => `That ${self.oidc?.name || "OIDC"} login has no account on this Hitsu. Ask its admin for an invite link.`, taken: () => `That ${self.oidc?.name || "OIDC"} login belongs to another account, or the link was used already.`, linked: () => `Connected. You can sign in with ${self.oidc?.name || "OIDC"} from now on.` };
+  // the desktop app opened this page to be signed in (#app=…, core/src/signin.rs): kept until it's answered, also on the
+  // way through the provider. The answer goes to the app on this same computer, and only it can use the code.
+  let app = null;
+  function asked() {
+    try { if (/^#app=/.test(location.hash)) { sessionStorage.setItem("ma-app", JSON.stringify([location.hash, Date.now()])); history.replaceState(null, "", location.pathname); } const [hash, at] = JSON.parse(sessionStorage.getItem("ma-app") || "[]"), m = Date.now() - at < 600000 && /^#app=(\d{1,5})\.([\w-]{43})\.([\w-]{16,64})\.([^.]{1,400})$/.exec(hash); return m ? { hash, port: +m[1], challenge: m[2], state: m[3], name: decodeURIComponent(m[4]).slice(0, 40) } : null; } catch (e) { return null; }
+  }
+  function answer(words) { try { sessionStorage.removeItem("ma-app"); } catch (e) {} location.href = `http://127.0.0.1:${app.port}/?state=${app.state}&${words}`; return never; }
+  function allow() {
+    $("welcome").close(); const b = (text, run) => h("button", { type: "button", className: "btn", textContent: text, onclick: run });
+    show("Connect Hakobune", `The Hakobune app on ${app.name} asks for this library. It can then read and change everything in it, until it's signed out in Settings, Account.`, [h("p", {}, "Signed in as ", h("b", { textContent: self.me.name }), ".")], "Allow",
+      async () => answer("code=" + (await Hitsu.ask("account/apps", { method: "POST", body: JSON.stringify({ challenge: app.challenge, name: app.name }) })).code), null,
+      h("div", { className: "sign-more" }, b("Cancel", () => answer("error=cancelled")), b("Use another account", self.out)));
+    return never;
+  }
   // below a form with a password: the other way in
   const or = (text, run) => { const b = h("button", { type: "button", className: "btn", textContent: text, onclick: async () => { const note = b.closest("form").querySelector(".sign-note"); b.disabled = true; note.textContent = ""; try { await run(); } catch (e) { note.textContent = String(e?.message || e); } setTimeout(() => b.disabled = false, 1500); } }); return h("div", { className: "sign-or" }, h("span", { textContent: "or" }), b); };
   // one page: a title, a line, the fields, a button. run gets the values and signs in. more goes below the button.
@@ -2063,14 +2107,14 @@ const Sign = (() => {
     show("Sign in", words, [user(props), field("Password", "password", { type: "password", autocomplete: "current-password" })], "Sign in", v => post("session", { name: v.username, password: v.password }), after, name && or(name, go));
   };
   self.start = async () => {
-    if (!H) return; document.body.classList.add("unsigned"); addEventListener("hashchange", () => { if (/^#invite=/.test(location.hash)) location.reload(); });
+    if (!H) return; document.body.classList.add("unsigned"); addEventListener("hashchange", () => { if (/^#(invite|app)=/.test(location.hash)) location.reload(); }); app = asked();
     const open = () => document.body.classList.remove("unsigned"), code = /^#invite=([\w-]+)/.exec(location.hash)?.[1], word = /^#oidc=(\w+)/.exec(location.hash)?.[1];
     let s; for (;;) { try { s = learn(await state()); break; } catch (e) { open(); show("Hitsu isn't answering", String(e?.message || e), [], "Try again", async () => {}); await new Promise(ok => { form.onsubmit = e => { e.preventDefault(); ok(); }; }); } }
     const said = Object.hasOwn(SAID, word || "") ? SAID[word]() : ""; if (word) history.replaceState(null, "", location.pathname);
     // someone new makes their account as the first step of the welcome page, and goes on from there
     const begin = async (name, make, other) => {
       open(); await Welcome.account(name, make, self.oidc && (() => through(other)), said); history.replaceState(null, "", location.pathname); const id = (await state()).person;
-      if (own(id.id)) { location.reload(); return never; } self.me = id; Account.start(); return true;
+      if (own(id.id)) { location.reload(); return never; } self.me = id; if (app) return allow(); Account.start(); return true;
     };
     if (s.first) return begin("", v => post("session/first", { name: v.username, password: v.password }), {});
     if (code) {
@@ -2080,8 +2124,8 @@ const Sign = (() => {
       } catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hitsu", async () => {}); }
       open(); return never;
     }
-    if (!s.person) { signIn(""); if (said) form.querySelector(".sign-note").textContent = said; open(); return never; }
-    self.me = s.person; if (own(s.person.id)) { location.reload(); return never; } dlg.close(); for (const e of behind()) e.inert = false; if (!$("panel").classList.contains("open")) $("panel").inert = true; open(); Account.start(); if (said) setTimeout(() => toast(said, word !== "linked"), 600);
+    if (!s.person) { signIn(app ? `This connects the Hakobune app on ${app.name}.` : ""); if (said) form.querySelector(".sign-note").textContent = said; open(); return never; }
+    self.me = s.person; if (own(s.person.id)) { location.reload(); return never; } if (app) { open(); return allow(); } dlg.close(); for (const e of behind()) e.inert = false; if (!$("panel").classList.contains("open")) $("panel").inert = true; open(); Account.start(); if (said) setTimeout(() => toast(said, word !== "linked"), 600);
   };
   // signed out while the page was open: what was typed stays, and is saved after signing in again
   self.again = () => {
