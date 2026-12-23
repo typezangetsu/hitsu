@@ -2014,16 +2014,21 @@ const Sign = (() => {
   const field = (label, name, props) => h("label", { className: "sign-field" }, h("span", { textContent: label }), h("input", { name, required: true, spellcheck: false, autocapitalize: "none", ...props }));
   const user = props => field("Username", "username", { type: "text", autocomplete: "username", maxLength: 40, ...props });
   const fresh = () => [field("Password", "password", { type: "password", autocomplete: "new-password" }), field("The same password again", "again", { type: "password", autocomplete: "new-password" })];
+  // the values of a form, or why it can't go out yet
+  function values(form, note) {
+    const v = Object.fromEntries(new FormData(form)), empty = [...form.elements].find(x => x.required && !x.value.trim()), no = (el, t) => { el.focus(); note.textContent = t; return null; }; note.textContent = "";
+    if (empty) return no(empty, "Fill in every field.");
+    if ("again" in v && v.password.length < 8) return no(form.elements.password, "The password needs at least 8 characters.");
+    if ("again" in v && v.password !== v.again) return no(form.elements.again, "The two passwords aren't the same.");
+    return v;
+  }
   // one page: a title, a line, the fields, a button. run gets the values and signs in.
   function show(title, words, fields, button, run, after) {
     const note = h("p", { className: "sign-note", role: "alert" }), b = h("button", { className: "btn primary", textContent: button });
     form.replaceChildren(h("img", { src: "mark.png", alt: "", width: 64, height: 64 }), h("h2", { id: "sign-title", textContent: title }), ...(words ? [h("p", { textContent: words })] : []), ...fields, note, b);
     form.onsubmit = async e => {
-      e.preventDefault(); if (b.disabled) return; const v = Object.fromEntries(new FormData(form)), empty = [...form.elements].find(x => x.required && !x.value.trim());
-      if (empty) { empty.focus(); note.textContent = "Fill in every field."; return; }
-      if ("again" in v && v.password.length < 8) { form.elements.password.focus(); note.textContent = "The password needs at least 8 characters."; return; }
-      if ("again" in v && v.password !== v.again) { form.elements.again.focus(); note.textContent = "The two passwords aren't the same."; return; }
-      b.disabled = true; note.textContent = "";
+      e.preventDefault(); if (b.disabled) return; const v = values(form, note); if (!v) return;
+      b.disabled = true;
       try { await run(v); await (after || enter)(); } catch (x) { note.textContent = String(x?.message || x); b.disabled = false; const p = form.elements.password; if (p && button === "Sign in") { p.value = ""; p.focus(); } }
     };
     document.querySelectorAll("dialog:modal").forEach(d => d.close()); for (const e of behind()) e.inert = true; if (!dlg.open) dlg.show();
@@ -2046,10 +2051,17 @@ const Sign = (() => {
     if (!H) return; document.body.classList.add("unsigned"); addEventListener("hashchange", () => { if (/^#invite=/.test(location.hash)) location.reload(); });
     const never = new Promise(() => {}), open = () => document.body.classList.remove("unsigned"), code = /^#invite=([\w-]+)/.exec(location.hash)?.[1];
     let s; for (;;) { try { s = await state(); break; } catch (e) { open(); show("Hitsu isn't answering", String(e?.message || e), [], "Try again", async () => {}); await new Promise(ok => { form.onsubmit = e => { e.preventDefault(); ok(); }; }); } }
-    if (s.first) { show("Make the first account", "It becomes the admin, who can add other people later. A library that is on this server already goes to this account.", [user(), ...fresh()], "Make the account", v => post("session/first", { name: v.username, password: v.password })); open(); return never; }
+    // someone new makes their account as the first step of the welcome page, and goes on from there
+    const begin = async (name, make) => {
+      open(); await Welcome.account(name, make); history.replaceState(null, "", location.pathname); const id = (await state()).person;
+      if (own(id.id)) { location.reload(); return never; } self.me = id; Account.start(); return true;
+    };
+    if (s.first) return begin("", v => post("session/first", { name: v.username, password: v.password }));
     if (code) {
-      try { const who = await post("session/invite", { code }); show(who.new ? `Welcome, ${who.name}` : `Hello, ${who.name}`, who.new ? "Choose a password for your account on this Hitsu." : "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], who.new ? "Make the account" : "Save the password", v => post("session/invite", { code, password: v.password })); }
-      catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hitsu", async () => {}); }
+      try {
+        const who = await post("session/invite", { code }), use = v => post("session/invite", { code, password: v.password }); if (who.new) return begin(who.name, use);
+        show(`Hello ${who.name}`, "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], "Save the password", use);
+      } catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hitsu", async () => {}); }
       open(); return never;
     }
     if (!s.person) { signIn(""); open(); return never; }
@@ -2063,6 +2075,7 @@ const Sign = (() => {
       dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; if (unsaved) persist(); Others.look();
     });
   };
+  Object.assign(self, { values, user, fresh });
   self.out = async () => { await saving.catch(() => {}); await Hitsu.ask("session", { method: "DELETE" }); self.me = null; enter(); };
   return self;
 })();
@@ -2127,6 +2140,21 @@ const Welcome = (() => {
   const dlg = $("welcome"), body = $("welcome-body"), behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer"); let at = 0;
   const p = (...kids) => h("p", {}, ...kids), draw = {};
   const press = (label, on, run) => { const b = h("button", { type: "button", className: "choice", textContent: label, onclick: () => run(b) }); b.setAttribute("aria-pressed", String(on)); return b; };
+  // on Hitsu it begins with the account; afterwards this step only says whose it is
+  let making = null;
+  draw.account = () => {
+    if (Sign.me) return ["Your account", p("Signed in as ", h("b", { textContent: Sign.me.name }), "."), h("p", { className: "hint", textContent: "The password, signed-in devices and tokens are in Settings, Account." })];
+    const { name } = making, form = h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), h("p", { className: "sign-note", role: "alert" }), h("button", { hidden: true }));
+    form.addEventListener("submit", e => { e.preventDefault(); make(); }); setTimeout(() => [...form.elements].find(x => x.matches("input") && !x.readOnly)?.focus(), 0);
+    return [name ? `Welcome ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
+      h("h3", { textContent: name ? "Choose your password" : "Make the first account" }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), form];
+  };
+  async function make() {
+    const form = body.querySelector("form"), note = form.querySelector(".sign-note"), next = $("welcome-next"); if (next.disabled) return; const v = Sign.values(form, note); if (!v) return;
+    next.disabled = true; try { await making.run(v); making.done(); } catch (e) { note.textContent = String(e?.message || e); next.disabled = false; }
+  }
+  // resolves once the account is there; the page then loads the library, and goes on with the next step
+  const account = (name, run) => new Promise(done => { making = { name, run, done }; for (const e of behind()) e.inert = true; dlg.show(); show(0); });
   draw.start = () => {
     const tabs = h("div", { className: "choices", role: "group", ariaLabel: "What to keep track of" }), cur = h("div", { className: "choices", role: "group", ariaLabel: "Currency" });
     const fill = () => {
@@ -2137,7 +2165,7 @@ const Welcome = (() => {
       cur.replaceChildren(...[["EUR", "Euro €"], ["USD", "US dollar $"], ["JPY", "Yen ¥"]].map(([k, t]) => press(t, ui.money.cur === k, () => { $("money-cur").value = k; $("money-cur").dispatchEvent(new Event("change")); fill(); })));
     };
     fill();
-    return ["Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
+    return [...H ? ["Your collection"] : ["Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves.")],
       h("h3", { textContent: "What do you collect?" }), tabs, h("h3", { textContent: "Show prices in" }), cur,
       h("p", { className: "hint", textContent: H ? "The library and its covers stay on this server. Nothing about them is sent anywhere, except the titles you look up." : "The library and its covers stay in one folder on this computer. Nothing about them is sent anywhere, except the titles you look up." })];
   };
@@ -2175,29 +2203,29 @@ const Welcome = (() => {
     return ["Good to know", h("ul", { className: "tour" }, ...list.map(card)),
       h("p", { className: "hint", textContent: H ? "A copy of the library is kept every day in the Backups folder on the server." : "A copy of the library is kept every day in the Backups folder, next to the library itself." })];
   };
-  const STEPS = [["start", "Welcome"], ["look", "Theme"], ["sync", H ? "Devices" : "Sync"], ["library", "Library"], ["tour", "Good to know"]];
+  const STEPS = [...H ? [["account", "Account"], ["start", "Collection"]] : [["start", "Welcome"]], ["look", "Theme"], ["sync", H ? "Devices" : "Sync"], ["library", "Library"], ["tour", "Good to know"]];
   function show(k, focus = true) {
     at = Math.max(0, Math.min(STEPS.length - 1, k)); const [title, ...kids] = draw[STEPS[at][0]]();
     body.replaceChildren(h("h2", { id: "welcome-title", textContent: title }), ...kids.filter(Boolean)); body.dataset.step = STEPS[at][0]; body.scrollTop = 0;
-    $("welcome-steps").replaceChildren(...STEPS.map(([, t], n) => { const b = h("button", { type: "button", onclick: () => show(n) }, h("i", { textContent: n + 1 }), h("span", { textContent: t })); if (n === at) b.setAttribute("aria-current", "step"); b.classList.toggle("done", n < at); return h("li", {}, b); }));
-    const last = at === STEPS.length - 1; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || ui.welcomed; $("welcome-next").textContent = last ? "Open Hakobune" : "Next";
-    if (focus) body.focus({ preventScroll: true });
+    $("welcome-steps").replaceChildren(...STEPS.map(([, t], n) => { const b = h("button", { type: "button", onclick: () => show(n) }, h("i", { textContent: n + 1 }), h("span", { textContent: t })); if (n === at) b.setAttribute("aria-current", "step"); b.classList.toggle("done", n < at); b.disabled = H && !Sign.me && n > 0; return h("li", {}, b); }));
+    const last = at === STEPS.length - 1, signing = H && !Sign.me; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || signing || ui.welcomed; $("welcome-next").disabled = false; $("welcome-next").textContent = last ? "Open Hakobune" : signing ? "Make the account" : "Next";
+    if (focus && !signing) body.focus({ preventScroll: true });
   }
   function close() { if (!dlg.open) return; ui.welcomed = true; keepUi(); dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; Wall.reset(); render(); Wall.reveal(); }
-  function open() { if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel(); for (const e of behind()) e.inert = true; dlg.show(); show(0); }
-  $("welcome-next").addEventListener("click", () => at === STEPS.length - 1 ? close() : show(at + 1)); $("welcome-back").addEventListener("click", () => show(at - 1)); $("welcome-skip").addEventListener("click", close);
+  function open() { if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel(); for (const e of behind()) e.inert = true; if (!dlg.open) dlg.show(); show(H ? 1 : 0); }
+  $("welcome-next").addEventListener("click", () => H && !Sign.me ? make() : at === STEPS.length - 1 ? close() : show(at + 1)); $("welcome-back").addEventListener("click", () => show(at - 1)); $("welcome-skip").addEventListener("click", close);
   $("welcome-again").addEventListener("click", open);
-  return { open, close, show };
+  return { open, close, show, account };
 })();
 
 /* ---------- start ---------- */
 (async () => {
-  let fresh = false; applyTheme(); await Sign.start();
+  let fresh = false; applyTheme(); const made = await Sign.start(); if (made) ui.welcomed = false;
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
   $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
   $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));
   try {
-    const got = await Store.load(), saved = got?.lib; fresh = !saved && !ui.welcomed;
+    const got = await Store.load(), saved = got?.lib; if (made && saved) { ui.welcomed = true; keepUi(); location.reload(); return; } fresh = !saved && !ui.welcomed;
     if (saved) {
       lib = { ...lib, ...saved, version: saved.version || 1 };
       for (const c of Object.keys(COLLECTIONS)) lib[c] = Array.isArray(lib[c]) ? lib[c].filter(i => i && typeof i === "object" && i.id) : [];
@@ -2218,7 +2246,7 @@ const Welcome = (() => {
   Others.start(); PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
-  render(); if (fresh) Welcome.open();
+  render(); if (fresh) Welcome.open(); else if (made) Welcome.close();
 })();
 
 /* ---------- examples: 100 made-up items with generated poster art, to try the Wall and the globe with a full library.

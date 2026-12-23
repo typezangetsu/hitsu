@@ -11,7 +11,7 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
 (async () => {
   const server = spawn(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] });
   const stop = setTimeout(() => server.kill(), 120000);
-  await new Promise((res, rej) => { server.stderr.on("data", d => /on http/.test(d) && res()); server.on("exit", c => rej(new Error("hitsu exited " + c))); });
+  await new Promise((res, rej) => { server.stderr.on("data", d => /on http/.test(d) && res()); server.once("exit", c => rej(new Error("hitsu exited " + c))); });
   // connections that arrive at the same moment, as a browser's do, are all answered, on a server that has just started
   for (let round = 0, stuck = 0; round < 12; round++) {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "hitsu-burst-")), at = port + 1000, s = spawn(bin, [], { env: { ...process.env, HITSU_DATA: d, HITSU_ADDR: `127.0.0.1:${at}` }, stdio: ["ignore", "ignore", "pipe"] });
@@ -28,10 +28,13 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load/.test(m.text())) errors.push(m.text()); });
     await p.route(/^https:/, r => r.abort());                         // no outside service is asked anything
     await p.goto(url); await p.waitForTimeout(500);
-    const first = !welcomed.length; ok(first ? "a new Hitsu asks for the first account" : "another browser has to sign in", await p.evaluate(() => $("sign").open && !lib.games.length && $("main").inert && $("sign-title").textContent) === (first ? "Make the first account" : "Sign in"));
-    await p.fill("[name=username]", "ann"); await p.fill("[name=password]", "anns password"); if (first) await p.fill("[name=again]", "anns password"); await p.keyboard.press("Enter"); await p.waitForTimeout(900);
+    const first = !welcomed.length; ok(first ? "a new Hitsu asks for the first account" : "another browser has to sign in", await p.evaluate(first => (first ? $("welcome").open && !$("sign").open && $("welcome-skip").hidden && $("welcome-steps").querySelectorAll("button:disabled").length === 5 : $("sign").open) && !lib.games.length && $("main").inert && $(first ? "welcome-title" : "sign-title").textContent, first) === (first ? "Welcome to Hakobune" : "Sign in"));
+    await p.fill("[name=username]", "ann"); await p.fill("[name=password]", "anns password"); if (first) await p.fill("[name=again]", "anns password"); await p.keyboard.press("Enter"); await inside(p);
+    if (first) ok("the welcome page goes on with the next step", await p.evaluate(() => $("welcome").open && $("welcome-title").textContent === "Your collection" && Sign.me.name === "ann" && !$("welcome-steps").querySelector("button:disabled")));
     welcomed.push(await p.evaluate(() => { const on = $("welcome").open; Welcome.close(); return on; })); return p;
   };
+  // signed in and past any reload, however slow the computer is
+  const inside = pg => pg.waitForFunction(() => typeof Sign !== "undefined" && Sign.me && !$("sign").open && !document.querySelector("#welcome[open] form"), null, { timeout: 15000 }).then(() => pg.waitForTimeout(300));
   try {
     const p = await open(), ev = (f, x) => p.evaluate(f, x);
     ok("the page knows it runs on Hitsu", await ev(() => /^\d+\.\d+\.\d+$/.test(H) && Store === Hitsu));
@@ -120,17 +123,17 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     // signed out while something is being typed: it asks, keeps the change, and saves it afterwards
     await ev(async () => { const a = await Hitsu.ask("account"); await fetch("api/v1/account/devices/" + a.browsers.find(x => x.here).id, { method: "DELETE", headers: { "X-Hitsu": "1" } }); lib.games[0].notes = "typed while signed out"; await persist(); });
     ok("signed out elsewhere: the page asks again and keeps what was typed", await ev(() => $("sign").open && unsaved && lib.games[0].notes === "typed while signed out") && !onDisk().games[0].notes.includes("typed while"));
-    await p.fill("[name=password]", "anns password"); await p.keyboard.press("Enter"); await p.waitForTimeout(900); await ev(() => saving);
+    await p.fill("[name=password]", "anns password"); await p.keyboard.press("Enter"); await inside(p); await ev(() => saving);
     ok("after signing in again it's saved", await ev(() => !$("sign").open && !unsaved && !$("main").inert) && onDisk().games[0].notes === "typed while signed out", onDisk().games[0]);
 
     // Bob signs in in another tab of the same browser: Ann's open tab must not save into his library
     const code = await ev(async () => { ui.theme = "washi"; keepUi(); return (await Hitsu.ask("people", { method: "POST", body: '{"name":"Bob"}' })).code; }), tab = await p.context().newPage(); await tab.route(/^https:/, r => r.abort());
-    await tab.goto(url + "#invite=" + code); await tab.waitForTimeout(600); await tab.fill("[name=password]", "bobs password"); await tab.fill("[name=again]", "bobs password"); await tab.keyboard.press("Enter"); await tab.waitForTimeout(1200);
-    ok("an invite link leads to an empty library of one's own", await tab.evaluate(() => Sign.me.name === "Bob" && !location.hash && !lib.games.length && $("st-people").hidden && ui.theme !== "washi"));
+    await tab.goto(url + "#invite=" + code); await tab.waitForTimeout(600); await tab.fill("[name=password]", "bobs password"); await tab.fill("[name=again]", "bobs password"); await tab.click("#welcome-next"); await inside(tab);
+    ok("an invite link leads to an empty library of one's own", await tab.evaluate(() => Sign.me.name === "Bob" && !location.hash && !lib.games.length && $("st-people").hidden && ui.theme !== "washi" && $("welcome").open && $("welcome-title").textContent === "Your collection"));
     await ev(async () => { lib.games[0].notes = "still Ann"; await persist(); });
     ok("the other person's open tab saves nothing into it", await ev(() => $("sign").open && unsaved) && await tab.evaluate(async () => (await Store.load()) === null));
     await tab.evaluate(() => { Sign.out(); }); await tab.waitForTimeout(900); ok("signing out leads back to the sign-in page", await tab.evaluate(() => $("sign").open && $("sign-title").textContent === "Sign in"));
-    await p.fill("[name=password]", "anns password"); await p.keyboard.press("Enter"); await p.waitForTimeout(900); await ev(() => saving);
+    await p.fill("[name=password]", "anns password"); await p.keyboard.press("Enter"); await inside(p); await ev(() => saving);
     ok("Ann carries on where she was", onDisk().games[0].notes === "still Ann" && await ev(() => ui.theme === "washi"), onDisk().games[0]); await tab.close();
 
     // a removed cover leaves the server
@@ -141,6 +144,12 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
     await ev(() => Store.exportFile("hakobune-test.csv", "title\nIco\n")); const got = await dl;
     ok("a CSV export arrives as a download", got?.suggestedFilename() === "hakobune-test.csv", got?.suggestedFilename());
+
+    // an update from a Hitsu without accounts: after making the first one the library is there, without the welcome page
+    server.kill(); await new Promise(r => server.once("exit", r)); fs.rmSync(path.join(data, "accounts.json"));
+    const later = spawn(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] }); await new Promise(r => later.stderr.once("data", r));
+    const u = await (await b.newContext()).newPage(); await u.route(/^https:/, r => r.abort()); await u.goto(url); await u.waitForTimeout(500); await u.fill("[name=username]", "ann"); await u.fill("[name=password]", "anns password"); await u.fill("[name=again]", "anns password"); await u.keyboard.press("Enter"); await u.waitForFunction(() => typeof lib !== "undefined" && lib.games.length > 0, null, { timeout: 15000 }); await u.waitForTimeout(300);
+    ok("a library from before accounts belongs to the first one", await u.evaluate(() => lib.games.length > 0 && !$("welcome").open && !$("sign").open && !$("main").inert)); later.kill(); await new Promise(r => later.once("exit", r));
 
     ok("no errors in the page", errors.length === 0, errors);
   } catch (e) { ok("the test ran to its end", false, String(e)); }
