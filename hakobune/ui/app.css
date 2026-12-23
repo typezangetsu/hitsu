@@ -1065,3 +1065,11 @@ body.view-wall.panel-open main { padding-right: 0; }
   .welcome-in { padding: 0 1rem; } .welcome-head { gap: .75rem; padding: .75rem 0; } .welcome-head img { width: 32px; height: 32px; } .steps button:not([aria-current]) span { display: none; } .steps li:has([aria-current]) { flex: 3; }
   .welcome-body { padding: 1.25rem 0; } .welcome-body h2 { font-size: 1.375rem; } .ways, .tour { grid-template-columns: minmax(0, 1fr); } .tour { gap: 1rem; } .welcome-body .theme-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* the globe's entrance after the welcome page: a ring of light from the middle, and three torn lines as it passes */
+.wave { position: absolute; inset: 0; z-index: 1800; overflow: hidden; pointer-events: none; }
+.wave::before { content: ""; position: absolute; left: 50%; top: 50%; width: 100vmin; height: 100vmin; margin: -50vmin 0 0 -50vmin; border-radius: 50%; border: 2px solid var(--accent); box-shadow: 0 0 40px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 0 40px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; animation: wave-ring 1.3s cubic-bezier(.2, .6, .4, 1); }
+@keyframes wave-ring { from { transform: scale(.02); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+.wave i { position: absolute; left: 0; right: 0; height: 3px; top: 38%; opacity: 0; background: linear-gradient(90deg, transparent 12%, #19e3ff 30%, transparent 46%, #ff3d9a 62%, transparent 84%); animation: wave-tear .26s steps(3) .42s 2; } .wave i:nth-child(2) { top: 52%; height: 8px; animation-delay: .5s; } .wave i:nth-child(3) { top: 67%; height: 2px; animation-delay: .46s; }
+@keyframes wave-tear { from { transform: translateX(-6%); opacity: .55; } to { transform: translateX(5%); opacity: 0; } }
+.wall.waving { animation: wave-shake .24s steps(2) .44s; } @keyframes wave-shake { 0%, 100% { transform: none; } 30% { transform: translateX(-4px) skewX(.35deg); } 65% { transform: translateX(3px); } }

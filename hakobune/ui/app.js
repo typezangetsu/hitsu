@@ -1077,14 +1077,14 @@ const Wall = (() => {
     let best = null, bestD = Infinity;
     for (const c of shown) {
       const t = c.t || spare.pop() || newTile(); next.set(c.key, t); fill(t, c.item, sizeOf(t, c));
-      const press = t === pressEl ? .95 : 1;                            // pressed: shrinks the moment it's touched
+      const w = wave ? waveAt(c.sx, c.sy) : 1, press = (t === pressEl ? .95 : 1) * (wave ? .7 + .3 * w + .22 * Math.sin(Math.PI * w) : 1);                            // pressed: shrinks the moment it's touched
       if (t.style.display) t.style.display = "";
       const a = c.item.cover && c.item.shape || ratio, tw = a > ratio ? TW : Math.round(th * a), hh = a > ratio ? Math.round(TW / a) : th;
       t.style.width = tw + "px"; t.style.height = hh + "px"; t.h = hh;
       t.style.transform = c.tf
         ? `matrix3d(${M.mul(c.tf, M.mul(M.s(c.sbase * press), M.t(-tw / 2, -hh / 2, 0))).join(",")})`
         : `translate3d(${c.sx - tw * c.s * press / 2}px, ${c.sy - hh * c.s * press / 2}px, 0) scale(${c.s * press})`;
-      t.style.opacity = c.o; t.style.zIndex = c.zi;
+      t.style.opacity = c.o * w; t.style.zIndex = c.zi;
       t.sx = c.sx; t.sy = c.sy; t.sc = c.s; t.ci = c.i; t.cj = c.j;
       if (c.d < bestD) { bestD = c.d; best = t; }
     }
@@ -1125,7 +1125,19 @@ const Wall = (() => {
     }
     if (z !== zt) { z += (zt - z) * (1 - Math.exp(-dt / 90)); if (Math.abs(zt - z) < .001) z = zt; }
     draw();
-    if (target || z !== zt) kick(); else last = 0;
+    if (target || z !== zt || wave) kick(); else last = 0;
+  }
+  /* After the welcome page: the covers appear as a globe, from the middle outward behind a ring of light, with a short glitch as it
+     passes. The wave is part of draw(), so the globe can be turned or zoomed at any moment. */
+  let wave = 0;
+  const waveAt = (x, y) => Math.max(0, Math.min(1, (performance.now() - wave - Math.hypot(x - vw / 2, y - vh / 2) / Math.min(vw, vh) * 1500) / 420));
+  async function reveal() {
+    if (root.hidden || !list.length) return;
+    if (still.matches) { root.animate([{ opacity: 0 }, { opacity: 1 }], 300); return; }
+    z = zt = ZMIN; wave = Infinity; draw();
+    for (let n = 0; n < 12 && [...live.values()].some(t => t.classList.contains("wait")); n++) await new Promise(ok => setTimeout(ok, 75));   // so it isn't a wave of empty plates
+    const ring = h("div", { className: "wave" }, h("i"), h("i"), h("i")); ring.setAttribute("aria-hidden", "true"); root.append(ring); root.classList.add("waving");
+    wave = performance.now(); kick(); setTimeout(() => { ring.remove(); root.classList.remove("waving"); wave = 0; draw(); }, 1700);
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
   const moving = () => !!target;
@@ -1136,7 +1148,7 @@ const Wall = (() => {
   const photo = h("canvas", { className: "photo", hidden: true }); photo.setAttribute("aria-hidden", "true"); root.append(photo);
   let photoT = 0;
   const unphoto = () => { clearTimeout(photoT); if (!photo.hidden) { photo.hidden = true; root.classList.remove("still"); } };
-  const photoSoon = () => { unphoto(); if (z < .6 && zt === z && !target && !drag && !pinch && !still.matches && !root.hidden) photoT = setTimeout(takePhoto, 350); };
+  const photoSoon = () => { unphoto(); if (z < .6 && !wave && zt === z && !target && !drag && !pinch && !still.matches && !root.hidden) photoT = setTimeout(takePhoto, 350); };
   function takePhoto() {
     if (root.hidden || document.hidden || !live.size) return;
     const tiles = [...live.values()].filter(t => !t.classList.contains("bare")), k = Math.min(3, devicePixelRatio || 1), g = photo.getContext("2d"), W = Math.round(vw * k), H2 = Math.round(vh * k);
@@ -1270,7 +1282,7 @@ const Wall = (() => {
     if (p && p.id === id) { moveTo(camFor(cellXY(p.i, p.j))); return; }
     const k = list.findIndex(i => i.id === id); if (k >= 0) centerOn(k, true);
   }
-  return { set, draw, focus,
+  return { set, draw, focus, reveal,
            stayAt: id => { stay = id; },         // the next list (after a delete) opens here, not back at the first cover
            reset: () => { placed = false; } };
 })();
@@ -1668,8 +1680,20 @@ const Themes = (() => {
     const b = h("span", {}); b.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-app"/></svg>`;
     for (const [k, v] of Object.entries(Look.preview(cssOf(id)))) b.firstChild.style.setProperty(k, v); return b.firstChild;
   };
-  // the themes that come with Hakobune, for the welcome page
-  self.tiles = then => Look.BUILT.map(({ id }) => { const b = h("button", { type: "button", className: "tile-btn", onclick: () => { self.pick(id); then(); } }, thumb(id), h("span", { className: "menu-t", textContent: titleOf(id) })); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String((ui.theme || Look.BUILT[0].id) === id)); return h("div", { className: "theme-tile" }, b); });
+  // a theme from a file: checked as in the sheet, then worn
+  self.bring = then => {
+    const file = h("input", { type: "file", accept: ".css,text/css,.txt,text/plain", hidden: true }); document.body.append(file);
+    file.addEventListener("cancel", () => file.remove());
+    file.addEventListener("change", async () => {
+      const f = file.files[0]; file.remove(); if (!f) return;
+      const text = f.size > 1048576 ? " ".repeat(1048577) : await f.text(), problem = Look.read(text).problem; if (problem) { toast(`${f.name} can't be used: ${problem}`, true); return; }
+      const css = Look.nameOf(text) ? text : Look.withName(text, f.name.replace(/\.[^.]*$/, "").slice(0, 40) || "My theme"), t = ui.themes.find(x => x.css === css) || { id: "own-" + uid(), css };
+      if (!ui.themes.includes(t)) ui.themes.push(t); self.pick(t.id); self.show(); then?.(); toast(`Theme “${Look.nameOf(css)}” imported`);
+    });
+    file.click();
+  };
+  // the themes to choose from on the welcome page
+  self.tiles = then => [...Look.BUILT, ...ui.themes].map(({ id }) => { const b = h("button", { type: "button", className: "tile-btn", onclick: () => { self.pick(id); then(); } }, thumb(id), h("span", { className: "menu-t", textContent: titleOf(id) })); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String((ui.theme || Look.BUILT[0].id) === id)); return h("div", { className: "theme-tile" }, b); });
   self.pick = id => { if (self.draft !== undefined) shut(); ui.theme = id; keepUi(); applyTheme(); };
   let drawn = "";
   self.show = () => {
@@ -1708,7 +1732,7 @@ const Themes = (() => {
       const id = b.dataset.remove; ui.themes = ui.themes.filter(t => t.id !== id); drawn = ""; self.pick(ui.theme === id ? Look.BUILT[0].id : ui.theme);
     }
   });
-  $("theme-new").addEventListener("click", () => edit(null)); $("tiles-new").addEventListener("click", () => edit(null));
+  $("theme-new").addEventListener("click", () => edit(null)); $("tiles-new").addEventListener("click", () => edit(null)); $("tiles-import").addEventListener("click", () => self.bring());
   $("theme-all").addEventListener("click", () => { self.close(); openSettings("themes"); });
   // the sheet
   function check() {
@@ -1907,20 +1931,20 @@ const LinkBox = (() => {
   }
   function states() {
     const { kind, text, waiting } = Sync, wait = waiting ? `, ${plural(waiting, "change")} waiting` : "";
-    return kind === "ok" ? ["Connected", "Everything here is on Hitsu too."] : kind === "busy" ? [text || "Connecting", ""] : kind === "away" ? ["Offline" + wait, `${text}. Changes are kept here and sent when it's back.`] : ["Problem" + wait, text];
+    return kind === "ok" ? ["Connected", ""] : kind === "busy" ? [text || "Connecting", ""] : kind === "away" ? ["Offline" + wait, `${text}. Changes are kept here and sent when it's back.`] : ["Problem" + wait, text];
   }
   function mount(box) {
-    let found = null, url = "", busy = false, how = "combine", note = "", typed = "";
+    let found = null, url = "", busy = false, how = "combine", note = "", typed = "", pressing = false;
     const say = (t, bad) => { note = t; const n = box.querySelector(".link-note"); if (n) { n.textContent = t; n.classList.toggle("bad", !!bad); } };
     async function go(run) { if (busy) return; busy = true; for (const b of box.querySelectorAll("button")) b.disabled = true; try { await run(); } catch (e) { busy = false; draw(); say(String(e?.message || e), true); return; } busy = false; draw(); }
-    const connect = same => go(async () => { say("Connecting…"); await Sync.connect(url, found ? how : "combine", found, same); found = null; });
+    const connect = same => go(async () => { say("Connecting…"); await Sync.connect(url, found ? how : "combine", found, same); found = null; note = ""; });
     function form() {
       const input = h("input", { type: "text", inputMode: "url", placeholder: "http://192.168.1.10:8550", ariaLabel: "Address of the Hitsu server", autocomplete: "off", spellcheck: false, value: typed }), b = h("button", { type: "button", className: "btn small primary", textContent: "Connect" });
       const run = () => go(async () => {
         typed = input.value; say("Looking for Hitsu…"); const at = await Sync.check(typed), there = await Sync.peek(at.url); url = at.url;
         const n = there ? allTitles(there.lib) : 0, here = allTitles(lib); found = there;
         if (n && here) { how = "combine"; note = ""; return; }
-        say("Connecting…"); await Sync.connect(url, there && !here ? "theirs" : there ? "mine" : "combine", there); found = null;
+        say("Connecting…"); await Sync.connect(url, there && !here ? "theirs" : there ? "mine" : "combine", there); found = null; note = "";
       });
       b.addEventListener("click", run); input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); run(); } });
       return [h("div", { className: "row link-form" }, input, b)];
@@ -1942,17 +1966,23 @@ const LinkBox = (() => {
         h("div", { className: "row" }, h("button", { type: "button", className: "btn small primary", textContent: "Continue", onclick: () => connect([...same.querySelectorAll("input:checked")].map(c => pairs[c.dataset.pair]).map(p => [p.mine.id, p.theirs.id])) }),
           h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { found = null; note = ""; draw(); } }))];
     }
+    // the button says what it's doing for as long as it takes, at least long enough to be seen, and the line below how it went
+    async function sync(e) {
+      const b = e.currentTarget; if (pressing) return; pressing = true; b.disabled = true; b.textContent = "Syncing…"; note = ""; say("");
+      await Promise.all([Sync.now(), new Promise(ok => setTimeout(ok, 500))]);
+      pressing = false; note = Sync.kind === "ok" ? `Up to date, checked at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : ""; draw();
+    }
     function linked() {
       const [head, words] = states(), off = h("button", { type: "button", className: "btn small quiet", textContent: "Disconnect" });
       off.addEventListener("click", () => { if (off.dataset.sure) return go(async () => { await Sync.disconnect(); note = ""; }); off.dataset.sure = "1"; off.textContent = "Disconnect? The library stays here"; });
-      return [h("p", { className: "link-state", dataset: { kind: Sync.kind } }, h("b", { textContent: head }), ` ${Sync.url}`), words && h("p", { className: "hint", textContent: words }), h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Sync now", onclick: () => Sync.now() }), off)];
+      return [h("p", { className: "link-state", dataset: { kind: Sync.kind } }, h("b", { textContent: head }), ` ${Sync.url}`), words && h("p", { className: "hint", textContent: words }), h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Sync now", onclick: sync }), off)];
     }
     function draw() {
       if (busy || box.contains(document.activeElement) && document.activeElement.matches("input[type=text]") && !found && !Sync.on) return;
-      box.replaceChildren(...(Sync.on ? linked() : found ? choose() : form()).filter(Boolean), h("p", { className: "hint link-note", role: "status", textContent: Sync.on ? "" : note }));
+      box.replaceChildren(...(Sync.on ? linked() : found ? choose() : form()).filter(Boolean), h("p", { className: "hint link-note", role: "status", textContent: note }));
     }
     for (const b of boxes) if (!b.box.isConnected) boxes.delete(b);
-    boxes.add({ box, state: () => { if (!Sync.on) return draw(); if (!busy) { if (!box.querySelector("[data-sure]")) draw(); } else say(states()[0] + "…"); } }); draw();
+    boxes.add({ box, state: () => { if (pressing) return; if (!Sync.on) return draw(); if (!busy) { if (!box.querySelector("[data-sure]")) draw(); } else say(states()[0] + "…"); } }); draw();
   }
   let was = "";
   Sync.draw = () => {
@@ -1986,13 +2016,14 @@ const Welcome = (() => {
       cur.replaceChildren(...[["EUR", "Euro €"], ["USD", "US dollar $"], ["JPY", "Yen ¥"]].map(([k, t]) => press(t, ui.money.cur === k, () => { $("money-cur").value = k; $("money-cur").dispatchEvent(new Event("change")); fill(); })));
     };
     fill();
-    return ["Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves. A few short steps set it up. Everything can be changed later in Settings."),
+    return ["Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
       h("h3", { textContent: "What do you collect?" }), tabs, h("h3", { textContent: "Show prices in" }), cur,
       h("p", { className: "hint", textContent: H ? "The library and its covers stay on this server. Nothing about them is sent anywhere, except the titles you look up." : "The library and its covers stay in one folder on this computer. Nothing about them is sent anywhere, except the titles you look up." })];
   };
   draw.look = () => {
     const box = h("div", { className: "theme-tiles", role: "radiogroup", ariaLabel: "Theme" }), fill = () => box.replaceChildren(...Themes.tiles(fill)); fill();
-    return ["Choose a theme", p("The whole window changes as you click. Themes of your own can be written later, from the theme button at the top right."), box];
+    return ["Choose a theme", p("Washi is light, the others are dark. A theme made by you or someone else can be imported as a CSS file."), box,
+      h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Import theme…", onclick: () => Themes.bring(fill) }))];
   };
   draw.sync = () => {
     if (H) return ["Your other devices", ...LinkBox.others(), h("p", { className: "hint", textContent: "Hitsu has no sign-in of its own yet: keep it on the home network, or behind something that asks for a login." })];
@@ -2009,7 +2040,7 @@ const Welcome = (() => {
     return ["Bring in your collection", p("Already keeping a list somewhere? Its titles can come along. Otherwise go on, and add the first one by hand."), now,
       h("div", { className: "ways" }, card("PriceCharting", "Download the collection there as a CSV file. Platforms, conditions, what you paid and current values come with it.", "Choose the CSV…", choose),
         card("Another app or a spreadsheet", "A CSV with at least a Title column, or a GAMEYE backup.", "Choose a file…", choose),
-        card("Another Hakobune", "A zip from “Export everything with covers”.", "Choose the zip…", choose),
+        card("Another Hakobune", "A zip from Hakobune export.", "Choose the zip…", choose),
         card("Just looking", "About 100 examples in every tab, to try things out. They can be removed in one go, in Settings.", "Add examples", addExamples)), file];
   };
   draw.tour = () => {
@@ -2031,7 +2062,7 @@ const Welcome = (() => {
     const last = at === STEPS.length - 1; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || ui.welcomed; $("welcome-next").textContent = last ? "Open Hakobune" : "Next";
     if (focus) body.focus({ preventScroll: true });
   }
-  function close() { if (!dlg.open) return; ui.welcomed = true; keepUi(); dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; Wall.reset(); render(); }
+  function close() { if (!dlg.open) return; ui.welcomed = true; keepUi(); dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; Wall.reset(); render(); Wall.reveal(); }
   function open() { if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel(); for (const e of behind()) e.inert = true; dlg.show(); show(0); }
   $("welcome-next").addEventListener("click", () => at === STEPS.length - 1 ? close() : show(at + 1)); $("welcome-back").addEventListener("click", () => show(at - 1)); $("welcome-skip").addEventListener("click", close);
   $("welcome-again").addEventListener("click", open);
@@ -3582,6 +3613,13 @@ function nameWords(t) {                             // "The Legend of Zelda™ I
 }
 const squash = t => nameWords(t).join("");
 const plainEdition = t => String(t || "").replace(/\[[^\]]*\]/g, " ").replace(/\b(steelbook|launch|day one|limited|collector'?s?|special|standard|platinum|greatest hits|essentials|player'?s choice|game of the year|goty|edition|version)\b/ig, " ").trim();
+// the same words in any order, without a year in brackets or a short form of the name in front: "PES 2011: Pro Evolution Soccer" is
+// Pro Evolution Soccer 2011, and "Dirge of Cerberus: Final Fantasy VII" is Final Fantasy VII Dirge of Cerberus
+const plainYear = t => String(t || "").replace(/\s*\((?:19|20)\d\d\)\s*$/, "");
+function wordBag(t) {
+  const w = nameWords(plainEdition(plainYear(t))), rest = w.slice(1).filter(x => !/^\d+$/.test(x));
+  return (w[0].length > 1 && w[0].length === rest.length && w[0] === rest.map(x => x[0]).join("") ? w.slice(1) : w).sort().join(" ");
+}
 function likeness(q, name) {                    // 0 to 1; a different number is a different game
   const a = nameWords(q), b = nameWords(name); if (a.join("") === b.join("")) return 1;
   const A = new Set(a), B = new Set(b), both = [...A].filter(w => B.has(w)).length, num = s => [...s].filter(w => /^\d+$/.test(w)).sort().join();
@@ -3606,16 +3644,17 @@ const GameList = (() => {
   async function status() { const s = JSON.parse(await Store.gamesStatus()); ready = s.ready; return s; }
   function load(platform) {
     if (!loaded.has(platform)) loaded.set(platform, Store.gamesPlatform(GAME_FILES[platform]).then(t => {
-      const rows = JSON.parse(t), by = new Map();
-      for (const g of rows) { g.p = platform; for (const k of new Set([g.t, ...(g.a || [])].flatMap(n => [squash(n), squash(plainEdition(n))]))) { if (!k) continue; if (!by.has(k)) by.set(k, [g]); else if (!by.get(k).includes(g)) by.get(k).push(g); } }
-      return { rows, by };
+      const rows = JSON.parse(t), by = new Map(), bags = new Map();
+      for (const g of rows) { g.p = platform; for (const k of new Set([g.t, ...(g.a || [])].flatMap(n => [squash(n), squash(plainEdition(n))]))) { if (!k) continue; if (!by.has(k)) by.set(k, [g]); else if (!by.get(k).includes(g)) by.get(k).push(g); }
+        for (const k of new Set([g.t, ...(g.a || [])].map(wordBag))) { if (!k) continue; if (!bags.has(k)) bags.set(k, [g]); else bags.get(k).push(g); } }
+      return { rows, by, bags };
     }).catch(e => { loaded.delete(platform); throw e; }));
     return loaded.get(platform);
   }
   // the download, shown wherever it was asked for: prompt(box, then) draws the question, then the progress, then goes on
   function prompt(box, then, again) {
     const line = h("p", { className: "hint" }), bar = h("progress", { max: 1, value: 0, hidden: true }), go = h("button", { type: "button", className: "btn small" + (again ? "" : " primary"), textContent: again ? "Update the list" : "Download the game list" });
-    line.textContent = again || "To find the box for the right platform, the app needs its game list: 29 platforms, downloaded once (a 110 MB download; the app keeps about 20 MB of it). After that, games are looked up on this computer.";
+    line.textContent = again || "Finding games needs a one-time download of the game list (110 MB).";
     const draw = s => {
       if (!line.isConnected) { waiting.delete(draw); return; }          // closed meanwhile, or another item is open
       go.hidden = s.running || s.ready && !s.error; bar.hidden = !s.running;
@@ -3640,32 +3679,41 @@ const GameList = (() => {
   }
   return { status, load, prompt, isReady: async () => ready || (await status().catch(() => ({}))).ready };
 })();
-function boxFor(g, region) {
-  if (!g.b) return undefined;
-  const want = BOX_REGIONS[region] || BOX_REGIONS[{ USD: "NTSC-U", JPY: "NTSC-J" }[ui.money.cur] || "PAL"];
-  const rank = b => { const at = want.indexOf(b[0]); return at < 0 ? 99 : at; };
-  return g.b.reduce((best, b) => rank(b) < rank(best) ? b : best);
-}
+const OWN_BOX = { PAL: ["Europe", "United Kingdom", "Australia", "Oceania", "The Netherlands", "France", "Spain", "Italy", "Germany"], "NTSC-U": ["North America", "United States", "Canada"], "NTSC-J": ["Japan", "Asia"] };
+const SISTERS = { "PlayStation 5": ["PlayStation 4", "Xbox Series X|S"], "PlayStation 4": ["PlayStation 5", "Xbox One"], "Xbox Series X|S": ["Xbox One", "PlayStation 5"], "Xbox One": ["Xbox Series X|S", "PlayStation 4"], "PlayStation 3": ["Xbox 360"], "Xbox 360": ["PlayStation 3"],
+  "Nintendo Switch 2": ["Nintendo Switch"], "Nintendo Switch": ["Nintendo Switch 2"], "Game Boy": ["Game Boy Color"], "Game Boy Color": ["Game Boy"] };
+const boxRank = (b, region) => { const at = (BOX_REGIONS[region] || BOX_REGIONS[{ USD: "NTSC-U", JPY: "NTSC-J" }[ui.money.cur] || "PAL"]).indexOf(b[0]); return at < 0 ? 99 : at; };
+const boxFor = (g, region) => g.b?.length ? g.b.reduce((best, b) => boxRank(b, region) < boxRank(best, region) ? b : best) : undefined;
 async function findGames(item) {
   const wanted = item.platform && item.platform !== "Unknown" ? [item.platform] : Object.keys(GAME_FILES);
   if (!GAME_FILES[wanted[0]]) return { list: [], sure: false, why: `${item.platform} isn't in the game list` };
   const lists = await Promise.all(wanted.map(GameList.load)), bare = plainEdition(item.title), hits = new Map(), flat = t => String(t).toLowerCase().replace(/[^\p{L}\p{N}+]+/gu, " ").trim();
   for (const key of [squash(item.title), squash(bare)]) { if (!key) continue; for (const l of lists) for (const g of l.by.get(key) || []) if (!hits.has(g)) hits.set(g, flat(g.t) === flat(item.title) ? 1 : squash(g.t) === key ? .99 : (g.a || []).some(n => squash(n) === key) ? .98 : .96); if (hits.size) break; }
-  const exact = hits.size;
+  if (!hits.size) for (const l of lists) for (const g of l.bags.get(wordBag(item.title)) || []) hits.set(g, .97);
+  if (!hits.size && /\bremake\b/i.test(bare)) {           // "Resident Evil 4 Remake" is the newest Resident Evil 4
+    const made = lists.flatMap(l => l.bags.get(wordBag(bare.replace(/\bremake\b/ig, " "))) || []), newest = Math.max(...made.map(g => Number(g.y) || 0));
+    for (const g of made) if (Number(g.y) === newest) hits.set(g, .97);
+  }
+  const exact = hits.size, away = [];
+  // not in this platform's list: the same game's box on a sister platform can still be picked
+  if (!exact && wanted.length === 1) for (const l of await Promise.all((SISTERS[item.platform] || []).map(p => GameList.load(p).catch(() => null)))) if (l) for (const g of l.by.get(squash(item.title)) || l.by.get(squash(bare)) || []) if (g.b?.length) { hits.set(g, .94); away.push(g); }
   // nothing by that exact name, or only one match to offer: add the closest names
-  if (!exact || wanted.length === 1) {
+  if (!away.length && (!exact || wanted.length === 1)) {
     const close = [];
-    for (const l of lists) for (const g of l.rows) { if (hits.has(g)) continue; const s = Math.max(...[g.t, ...(g.a || [])].map(n => likeness(bare || item.title, n))); if (s >= .5) close.push([g, s]); }
+    const sub = []; for (const l of lists) for (const g of l.rows) { if (hits.has(g)) continue; const s = Math.max(...[g.t, ...(g.a || [])].map(n => likeness(bare || item.title, n))); if (s >= .5) close.push([g, s]); if (s === .93 && g.b?.some(b => OWN_BOX[item.region]?.includes(b[0]))) sub.push(g); }
     close.sort((a, b) => b[1] - a[1] || !!b[0].b - !!a[0].b); for (const [g, s] of close.slice(0, 8)) hits.set(g, s);
+    if (!exact && sub.length === 1) hits.set(sub[0], .95);      // "Gran Turismo 3": the only one with a subtitle that came out in this region
   }
   const list = [...hits].map(([g, s]) => {
     const box = boxFor(g, item.region), url = box && "https://images.launchbox-app.com/" + box[1];
-    return { title: g.t, score: s, detail: [g.p, g.y, g.d].filter(Boolean).join(" · "), thumb: url, image: url, fields: { platform: g.p, year: g.y && Number(g.y), developer: g.d, genre: g.g }, from: "the game list" };
+    return { g, title: g.t, score: s, detail: [g.p, g.y, g.d].filter(Boolean).join(" · "), thumb: url, image: url, fields: { platform: g.p, year: g.y && Number(g.y), developer: g.d, genre: g.g }, from: "the game list" };
   }).sort((a, b) => b.score - a.score || !!b.image - !!a.image);
   // sure when one game has this name on this platform: the closest spelling that has a box, then the year if it's known
   let top = list.filter(r => r.score >= .95); if (top.some(r => r.image)) top = top.filter(r => r.image);
   top = top.filter(r => r.score === top[0].score);
   if (top.length > 1 && item.year) top = top.filter(r => r.fields.year === Number(item.year));
+  // the same game listed twice: the one with a box for this region, then the one with more boxes
+  if (top.length > 1 && top.every(r => r.g.b?.length && r.fields.year === top[0].fields.year && wordBag(r.title) === wordBag(top[0].title))) top = top.sort((a, b) => boxRank(boxFor(a.g, item.region), item.region) - boxRank(boxFor(b.g, item.region), item.region) || b.g.b.length - a.g.b.length).slice(0, 1);
   return { list: top.length === 1 ? [top[0], ...list.filter(r => r !== top[0])] : list, sure: top.length === 1 };
 }
 
@@ -3675,8 +3723,15 @@ const WIKI_KIND = {
   movies: [/\bfilms?\b|television|tv series|miniseries|mini-series|anime|web series|documentary/i, /film (series|director|actor|actress|producer|score|franchise)|cancell?ed|planned|unproduced|unmade|franchise|director|actor|actress|characters?\b|soundtrack|episode|topics referred|list of/i],
   consoles: [/console|handheld/i, /compan|franchise|controller|list of|topics referred|video game for/i],
 };
+// "Metallic Silver Nintendo DS Lite", "Playstation 4 Pro 1TB Console": the model, without its colour and size
+function consoleModel(title) {
+  const tint = "(?:(?:metallic|pearl|matte|piano|ceramic|midnight|jet|light|dark|ice|polar|glacier|lime|neon|clear|cobalt|crystal) )?(?:black|white|silver|gr[ae]y|blue|red|green|yellow|orange|purple|pink|gold|indigo|platinum|crimson|turquoise|teal)", both = new RegExp(`^${tint}\\s+|\\s+${tint}$`, "i");
+  let t = String(title || "").replace(/\[[^\]]*\]/g, " ").replace(/\bgameboy\b/ig, "Game Boy").replace(/\bplaystation\b/ig, "PlayStation").replace(/\bLL\b/g, "XL").replace(/\b\d+\s?[gt]b\b/ig, " ").replace(/\b(system|console|bundle)\b/ig, " ").replace(/\s+/g, " ").trim();
+  while (both.test(t)) t = t.replace(both, "").trim();
+  return t || title;
+}
 const wikiAsk = (item, colKey) => {            // the names its article could have
-  const { q, year } = wikiSaid(item);
+  const { q, year } = wikiSaid(colKey === "consoles" ? { ...item, title: consoleModel(item.title) } : item);
   return colKey === "movies" ? [q, `${q} (film)`, ...(year ? [`${q} (${year} film)`] : []), `${q} (TV series)`] : [q, `${q} (console)`];
 };
 const wikiSaid = item => { const said = String(item.title || "").match(/^(.*?)\s*\((\d{4})\)\s*$/); return { q: said ? said[1] : item.title, year: item.year || (said && Number(said[2])) }; };
@@ -3687,7 +3742,7 @@ async function wikiAhead(entries) {
   return pages;
 }
 async function findWiki(item, colKey, ahead) {
-  const { q, year } = wikiSaid(item);
+  const { q, year } = wikiSaid(colKey === "consoles" ? { ...item, title: consoleModel(item.title) } : item);
   const [yes, no] = WIKI_KIND[colKey], seen = new Map();
   const take = d => { for (const p of Object.values(d.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0))) {
     const desc = p.description || ""; if (p.missing !== undefined || seen.has(p.pageid) || !yes.test(desc) || no.test(desc)) continue;
@@ -3700,6 +3755,11 @@ async function findWiki(item, colKey, ahead) {
   if (ahead) take({ query: { pages: ahead.filter(p => likeness(q, p.title.replace(/\s*\([^)]*\)$/, "")) === 1) } });
   else take(await ask(WP + "titles=" + encodeURIComponent(wikiAsk(item, colKey).join("|"))));
   const full = () => [...seen.values()].filter(r => r.score >= 1);
+  if (colKey === "consoles" && !full().length) {      // a model without an article of its own, such as the PlayStation 4 Pro: Wikidata knows it, often with a photo
+    const known = await ask(`https://www.wikidata.org/w/api.php?origin=*&format=json&action=wbsearchentities&language=en&limit=5&search=${encodeURIComponent(q)}`).catch(() => ({}));
+    const it = (known.search || []).find(x => likeness(q, x.label) === 1 && /console|handheld|accessory|peripheral|adapter/i.test(x.description || ""));
+    if (it) { const r = { title: it.label, score: 1, detail: it.description, qid: it.id, fields: {}, from: "Wikidata" }; seen.set(it.id, r); await enrichWiki([r], colKey).catch(() => {}); }
+  }
   const primary = full().length === 1;           // the article with just this name
   if (!primary) take(await ask(WP + `generator=search&gsrlimit=10&gsrsearch=${encodeURIComponent(`${q} ${year || ""} ${colKey === "movies" ? (/series|season/i.test(item.kind || "") ? "television series" : "film") : "video game console"}`)}`));
   let list = [...seen.values()].filter(r => r.score >= .4);
@@ -4201,7 +4261,7 @@ const Batch = (() => {
     if (!entries.length) { toast("Every item has a cover already"); return; }
     mode = "fill"; open(); head.textContent = "Covers and details";
     const per = Object.keys(COLLECTIONS).map(c => [c, entries.filter(e => e.colKey === c).length]).filter(x => x[1]).map(([c, n]) => plural(n, c)).join(", ");
-    body.replaceChildren(h("p", { className: "hint", textContent: `${why || `Looks up ${per}.`} You see what was found before anything changes, and nothing you typed is overwritten. Games are matched on this computer; other titles are looked up online, about one a second.` }));
+    body.replaceChildren(h("p", { className: "hint", textContent: why || `Looks up ${per}.` }));
     foots(btn("Not now", "quiet", () => dlg.close()), btn(`Look up ${entries.length}`, "primary", () => search(entries.map(e => ({ ...e })))));
   }
 
