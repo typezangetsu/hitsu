@@ -212,6 +212,19 @@ impl Book {
             .cloned()
             .ok_or_else(|| No::Said("This link was used already or is too old. Ask for a new one.".into()))
     }
+    /// After an invite is used: it's over, and so is everything that was signed in before.
+    fn fresh_start(&mut self, person: &str) {
+        self.invites.retain(|i| i.person != person);
+        self.sessions.retain(|s| s.person != person);
+        self.tokens.retain(|t| t.person != person);
+    }
+    fn connect(&mut self, person: &str, who: &(String, String)) -> Result<(), No> {
+        if self.people.iter().any(|p| p.id != person && p.oidc.as_ref() == Some(who)) {
+            return said("That login belongs to another account here.");
+        }
+        self.person_mut(person)?.oidc = Some(who.clone());
+        Ok(())
+    }
     fn session(&mut self, person: &str, agent: &str) -> String {
         let secret = random(32);
         let t = now();
@@ -437,19 +450,75 @@ impl People {
         Ok(secret)
     }
 
+    /* ---------- the login at an OIDC provider ---------- */
+
+    /// Signs in the account that belongs to this login at the provider. On a new Hitsu it makes the first account; with
+    /// `signup` it makes one for somebody new. `None`: nobody here has this login.
+    pub fn oidc(&self, who: &(String, String), name: &str, signup: bool, agent: &str) -> Result<Option<String>, No> {
+        self.change(|b| {
+            let first = b.people.is_empty();
+            let id = match b.people.iter().find(|p| p.oidc.as_ref() == Some(who)) {
+                Some(p) => p.id.clone(),
+                None if first || signup => {
+                    let name: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '/' | '\\')).take(34).collect();
+                    let name = good_name(&name).unwrap_or_else(|_| "user".into());
+                    // the name may be somebody else's here: it's only a name, so the new account gets a number
+                    let name = (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} {n}") }).find(|n| b.free(n).is_ok()).unwrap_or(name);
+                    let p = Person { id: id(), name, admin: first, first, password: None, oidc: Some(who.clone()), made: now() };
+                    b.people.push(p);
+                    b.people[b.people.len() - 1].id.clone()
+                }
+                None => return Ok(None),
+            };
+            Ok(Some(b.session(&id, agent)))
+        })
+    }
+
+    /// Uses an invite with a login at the provider in place of a password: from then on it is the way in, and an older
+    /// password is gone.
+    pub fn accept_oidc(&self, code: &str, who: &(String, String), agent: &str) -> Result<String, No> {
+        self.change(|b| {
+            let id = b.invited(code)?.id;
+            b.connect(&id, who)?;
+            b.person_mut(&id)?.password = None;
+            b.fresh_start(&id);
+            Ok(b.session(&id, agent))
+        })
+    }
+
+    pub fn connect(&self, person: &str, who: &(String, String)) -> Result<(), No> {
+        self.change(|b| b.connect(person, who))
+    }
+
+    pub fn disconnect(&self, person: &str) -> Result<(), No> {
+        self.change(|b| {
+            let p = b.person_mut(person)?;
+            if p.password.is_none() {
+                return said("Choose a password first, or there's no way in any more.");
+            }
+            p.oidc = None;
+            Ok(())
+        })
+    }
+
+    /// Is it really them? Asked before another way into the account is added, so a browser left open isn't enough.
+    pub fn prove(&self, login: &Login, password: &str, from: &str) -> Result<(), No> {
+        let Some(hash) = &login.person.password else { return Ok(()) };
+        let keys = Self::keys(&login.person.name, from);
+        self.knock(&keys)?;
+        let _one = hold(&self.hashing);
+        if password.len() > 1000 || !matches(password, hash) {
+            return said("The current password is wrong.");
+        }
+        hold(&self.tries).remove(&keys[0].0);
+        Ok(())
+    }
+
     /// Signs the person's other browsers and desktop apps out; tokens made by hand stay.
     pub fn new_password(&self, login: &Login, old: &str, new: &str, from: &str) -> Result<(), No> {
         good_password(new)?;
-        let keys = Self::keys(&login.person.name, from);
-        self.knock(&keys)?;
-        let hash = {
-            let _one = hold(&self.hashing);
-            if login.person.password.as_ref().is_some_and(|h| old.len() > 1000 || !matches(old, h)) {
-                return said("The current password is wrong.");
-            }
-            hashed(new)?
-        };
-        hold(&self.tries).remove(&keys[0].0);
+        self.prove(login, old, from)?;
+        let hash = { let _one = hold(&self.hashing); hashed(new)? };
         self.change(|b| {
             let p = b.person_mut(&login.person.id)?;
             if p.password != login.person.password {
@@ -510,9 +579,7 @@ impl People {
         self.change(|b| {
             let who = b.invited(code)?.id;
             b.person_mut(&who)?.password = Some(hash);
-            b.invites.retain(|i| i.person != who);
-            b.sessions.retain(|s| s.person != who);
-            b.tokens.retain(|t| t.person != who);
+            b.fresh_start(&who);
             Ok(b.session(&who, agent))
         })
     }
@@ -673,6 +740,32 @@ mod tests {
         assert!(p.login(Some(&s), None).unwrap().is_none());
         assert!(d.join("people").join(format!("removed-{bob}")).join("library.json").exists() && !dir.exists());
         fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_login_at_the_provider_belongs_to_one_account() {
+        let p = People::open(&place("oidc"));
+        let at = |s: &str| ("https://auth.example".to_string(), s.to_string());
+        let who = |s: Option<String>| p.login(s.as_deref(), None).unwrap().unwrap().person;
+        let ann = who(p.oidc(&at("1"), "ann", false, "").unwrap());
+        assert!(ann.admin && ann.first && ann.password.is_none(), "a new Hitsu: the first account");
+        assert!(p.oidc(&at("2"), "ann", false, "").unwrap().is_none(), "a matching name is not a matching account");
+        let other = who(p.oidc(&at("2"), "Ann", true, "").unwrap());
+        assert!(other.id != ann.id && other.name == "Ann 2" && !other.admin && !other.first);
+        assert_eq!(who(p.oidc(&at("1"), "renamed", true, "").unwrap()).id, ann.id);
+        assert!(p.oidc(&("https://evil.example".into(), "1".into()), "ann", false, "").unwrap().is_none(), "another provider's 1 is somebody else");
+
+        let (_, code) = p.add("Bob", false).unwrap();
+        assert!(p.accept_oidc(&code, &at("1"), "").is_err(), "Ann's login can't become Bob's too");
+        let bob = who(p.accept_oidc(&code, &at("3"), "").ok());
+        assert!(bob.name == "Bob" && p.accept_oidc(&code, &at("4"), "").is_err(), "an invite works once");
+        assert!(p.connect(&bob.id, &at("1")).is_err());
+        assert!(p.disconnect(&bob.id).is_err(), "the only way in stays");
+        assert!(p.sign_in("Bob", "", "a", "").is_err(), "no password is not an empty password");
+        let code = p.invite(&bob.id).unwrap();
+        p.accept(&code, "bobs password", "").unwrap();
+        p.disconnect(&bob.id).unwrap();
+        assert!(p.oidc(&at("3"), "Bob", false, "").unwrap().is_none());
     }
 
     #[test]

@@ -7,16 +7,24 @@
 //!   HITSU_DATA   the data folder (default ./hitsu-data; /data in the container)
 //!   HITSU_ADDR   where to listen (default 0.0.0.0:8550)
 //!   HITSU_HOSTS  names it may be reached by besides IP addresses and localhost, comma-separated (hitsu.example.com)
+//!   HITSU_URL    its address as people type it, https://hitsu.example.com; its name is answered to as well
+//!   HITSU_OIDC_ISSUER, HITSU_OIDC_CLIENT_ID, HITSU_OIDC_CLIENT_SECRET   signing in with an OIDC provider (oidc.rs),
+//!                with HITSU_URL + /api/v1/oidc/callback as the redirect address there
+//!   HITSU_OIDC_NAME    what its button says: Sign in with ...
+//!   HITSU_OIDC_SIGNUP  on: whoever the provider lets in gets an account (default off)
+//!   HITSU_PASSWORDS    off: signing in with OIDC only (default on)
 //!   HITSU_PROXIES  addresses of reverse proxies in front of it, comma-separated: from these X-Forwarded-For is believed
 //!
 //! Everything needs a login (people.rs) except the page itself, signing in, and asking whether this is a Hitsu. Each
 //! account has a library folder of its own; the game list is shared.
 //!   hitsu reset-password <name>   prints a link to choose a new password with
 
+mod oidc;
 mod people;
 
 use hakobune_core::{self as core, gamesdb};
 use include_dir::{include_dir, Dir};
+use oidc::{For, Oidc};
 use people::{By, Login, No, People};
 use serde_json::{json, Value};
 use std::{
@@ -44,6 +52,10 @@ struct Hitsu {
     hosts: Vec<String>,
     proxies: Vec<IpAddr>,
     people: People,
+    /// Hitsu's own address, when it was told (HITSU_URL)
+    url: Option<String>,
+    oidc: Option<Oidc>,
+    passwords: bool,
     /// one save at a time
     saving: Mutex<()>,
     games: Arc<gamesdb::Progress>,
@@ -115,7 +127,7 @@ fn command(dir: &Path, args: &[String]) -> i32 {
             Err(No::Wait(_)) => return 1,
         },
         _ => {
-            println!("Hitsu {VERSION}: the self-hosted server for Hakobune\n\n  hitsu                          run the server (HITSU_DATA, HITSU_ADDR, HITSU_HOSTS, HITSU_PROXIES)\n  hitsu reset-password <name>    a link to choose a new password with\n  hitsu --version");
+            println!("Hitsu {VERSION}: the self-hosted server for Hakobune\n\n  hitsu                          run the server (its settings are HITSU_... in the environment, see the README)\n  hitsu reset-password <name>    a link to choose a new password with\n  hitsu --version");
             return i32::from(!matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help")));
         }
     }
@@ -129,7 +141,21 @@ fn main() {
     if !args.is_empty() {
         std::process::exit(command(&dir, &args));
     }
-    let hosts = list("HITSU_HOSTS");
+    let mut hosts = list("HITSU_HOSTS");
+    let env = |k: &str| std::env::var(k).ok();
+    let url = env("HITSU_URL").and_then(|u| oidc::origin(&u));
+    if let Some(name) = url.as_deref().and_then(|u| u.split_once("://")).map(|(_, h)| h.split(':').next().unwrap_or(h)) {
+        hosts.push(name.to_string());
+    }
+    let oidc = Oidc::from(env).unwrap_or_else(|e| {
+        eprintln!("{e}");
+        None
+    });
+    let mut passwords = oidc::on(env("HITSU_PASSWORDS"), true);
+    if !passwords && oidc.is_none() {
+        eprintln!("HITSU_PASSWORDS is off, but so is signing in with OIDC: passwords stay on, or nobody could sign in.");
+        passwords = true;
+    }
     let proxies = list("HITSU_PROXIES").iter().filter_map(|p| p.parse().map_err(|_| eprintln!("HITSU_PROXIES: {p} isn't an IP address")).ok()).collect();
     if let Err(e) = std::fs::create_dir_all(dir.join("covers").join("small")) {
         eprintln!("Hitsu can't use the data folder {}: {e}", dir.display());
@@ -142,7 +168,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let hitsu = Arc::new(Hitsu { people: People::open(&dir), dir, hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
+    let hitsu = Arc::new(Hitsu { people: People::open(&dir), dir, url, oidc, passwords, hosts, proxies, saving: Mutex::new(()), games: Arc::new(gamesdb::Progress::default()) });
     eprintln!("Hitsu {VERSION} (Hakobune {}) on http://{addr}, data in {}", HAKOBUNE.trim(), hitsu.dir.display());
     match hitsu.people.none_yet() {
         Ok(true) => eprintln!("There are no accounts yet: open Hitsu in a browser and make the first one now. Whoever does becomes its admin."),
@@ -336,11 +362,103 @@ fn cookie(request: &Request, name: &str) -> Option<String> {
     header(request, "Cookie")?.split(';').find_map(|c| c.trim().split_once('=').filter(|(k, _)| *k == name).map(|(_, v)| v.to_string()))
 }
 
+fn set_cookie(a: Answer, request: &Request, name: &str, value: &str, seconds: u32) -> Answer {
+    let secure = if over_https(request) { "; Secure" } else { "" };
+    a.with("Set-Cookie", format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}{secure}"))
+}
+
 /// Signs this browser in (or out, with no secret).
 fn with_cookie(a: Answer, request: &Request, secret: Option<&str>) -> Answer {
-    let secure = if over_https(request) { "; Secure" } else { "" };
-    let age = if secret.is_some() { 400 * 86_400 } else { 0 };
-    a.with("Set-Cookie", format!("{}={}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{secure}", cookie_name(request), secret.unwrap_or("")))
+    set_cookie(a, request, cookie_name(request), secret.unwrap_or(""), if secret.is_some() { 400 * 86_400 } else { 0 })
+}
+
+/// Holds the state of a sign-in that is on its way to the provider and back.
+fn state_name(request: &Request) -> &'static str {
+    if over_https(request) { "__Host-hitsu-oidc" } else { "hitsu-oidc" }
+}
+
+/// Begins signing in with the provider: {for: "invite", code} uses an invite, {for: "link", password} connects the login
+/// to the account that is signed in, nothing signs in. → {url}, where the page then goes.
+fn oidc_start(hitsu: &Hitsu, request: &Request, ask: &Value) -> Answer {
+    let Some(oidc) = &hitsu.oidc else { return Answer::text(404, "Signing in with OIDC isn't set up on this Hitsu.") };
+    let s = |k: &str| ask[k].as_str().unwrap_or("");
+    let purpose = match s("for") {
+        "" => For::SignIn,
+        "invite" => match hitsu.people.invited(s("code")) {
+            Ok(_) => For::Invite(s("code").to_string()),
+            Err(no) => return refused(no),
+        },
+        "link" => match login(hitsu, request) {
+            Ok(Some(me)) if matches!(me.by, By::Session(_)) => {
+                // with passwords off nobody can type one, and the login at the provider is what counts
+                if hitsu.passwords {
+                    if let Err(no) = hitsu.people.prove(&me, s("password"), &from(hitsu, request)) {
+                        return refused(no);
+                    }
+                }
+                For::Link(me.person.id)
+            }
+            Ok(_) => return Answer::text(401, "Sign in to Hitsu first."),
+            Err(no) => return refused(no),
+        },
+        _ => return Answer::text(400, "for: invite, link or nothing"),
+    };
+    match oidc.start(purpose) {
+        Ok((url, state)) => set_cookie(Answer::json(json!({ "url": url })), request, state_name(request), &state, 600),
+        Err(e) => {
+            eprintln!("OIDC: {e}");
+            Answer::text(502, format!("{} can't be reached or isn't set up right. Hitsu's log says why.", oidc.name))
+        }
+    }
+}
+
+/// The browser comes back from the provider. It goes on to the page; when something went wrong, with one word for what
+/// (#oidc=...), which the page has a sentence for. The details are in the log only.
+fn oidc_back(hitsu: &Hitsu, request: &Request) -> Answer {
+    let go = |word: &str| {
+        let to = if word.is_empty() { "/".to_string() } else { format!("/#oidc={word}") };
+        Answer::new(302, "text/plain", Vec::new()).with("Location", to).with("Cache-Control", "no-store")
+    };
+    let end = |a: Answer| set_cookie(a, request, state_name(request), "", 0);
+    let Some(oidc) = &hitsu.oidc else { return go("failed") };
+    let url = request.url();
+    let q = |k: &str| query(url, k);
+    let code = q("code").filter(|_| q("error").is_none());
+    let from = from(hitsu, request);
+    let (who, purpose) = match oidc.finish(&q("state").unwrap_or_default(), cookie(request, state_name(request)).as_deref(), q("iss").as_deref(), code.as_deref()) {
+        Ok(x) => x,
+        Err(_) if q("error").as_deref() == Some("access_denied") => return end(go("cancelled")),
+        Err(e) => {
+            let said: String = q("error").unwrap_or_default().chars().filter(|c| !c.is_control()).take(80).collect();
+            eprintln!("OIDC sign-in refused, from {from}: {e} {said}");
+            return end(go("failed"));
+        }
+    };
+    let agent = header(request, "User-Agent").unwrap_or("");
+    let login_there = (who.issuer, who.subject);
+    let people = &hitsu.people;
+    let r = match purpose {
+        For::SignIn => people.oidc(&login_there, &who.name, oidc.signup, agent),
+        For::Invite(code) => people.accept_oidc(&code, &login_there, agent).map(Some),
+        // only while the same person is still signed in here
+        For::Link(id) => match login(hitsu, request) {
+            Ok(Some(me)) if me.person.id == id => return end(match people.connect(&id, &login_there) {
+                Ok(()) => go("linked"),
+                Err(No::Said(_)) => go("taken"),
+                Err(no) => refused(no),
+            }),
+            _ => return end(go("failed")),
+        },
+    };
+    end(match r {
+        Ok(Some(secret)) => with_cookie(go(""), request, Some(&secret)),
+        Ok(None) => {
+            eprintln!("OIDC sign-in refused, from {from}: {:?} (subject {:?}) has no account here", who.name, login_there.1);
+            go("unknown")
+        }
+        Err(No::Said(_)) => go("taken"),
+        Err(no) => refused(no),
+    })
 }
 
 fn login(hitsu: &Hitsu, request: &Request) -> Result<Option<Login>, No> {
@@ -366,7 +484,7 @@ fn asked(request: &mut Request) -> Result<Value, Answer> {
 /// What works without a login: is this a Hitsu, and signing in.
 fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str]) -> Option<Answer> {
     let people = &hitsu.people;
-    let signs_in = matches!((method, parts), (Method::Post, ["session"] | ["session", "first"] | ["session", "invite"]));
+    let signs_in = matches!((method, parts), (Method::Post, ["session"] | ["session", "first"] | ["session", "invite"] | ["oidc", "start"]));
     let ask = if signs_in {
         match asked(request) {
             Ok(v) => v,
@@ -381,7 +499,12 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
         Ok(secret) => with_cookie(Answer::none(), request, Some(&secret)),
         Err(no) => refused(no),
     };
+    if !hitsu.passwords && signs_in && (parts == ["session"] || parts == ["session", "first"] || !ask["password"].is_null()) && parts[0] == "session" {
+        return Some(Answer::text(403, "Passwords are off on this Hitsu."));
+    }
     Some(match (method, parts) {
+        (Method::Post, ["oidc", "start"]) => oidc_start(hitsu, request, &ask),
+        (Method::Get, ["oidc", "callback"]) => oidc_back(hitsu, request),
         (Method::Get, ["info"]) => {
             let mut v = json!({ "app": "Hitsu", "version": VERSION, "hakobune": HAKOBUNE.trim(), "logins": true });
             if let Ok(Some(l)) = login(hitsu, request) {
@@ -393,7 +516,8 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
             let state = people.none_yet().and_then(|first| Ok((first, login(hitsu, request)?)));
             match state {
                 Ok((first, l)) => Answer::json(json!({
-                    "first": first,
+                    "first": first, "passwords": hitsu.passwords, "url": hitsu.url,
+                    "oidc": hitsu.oidc.as_ref().map(|o| json!({ "name": o.name, "url": o.url })),
                     "person": l.map(|l| json!({ "id": l.person.id, "name": l.person.name, "admin": l.person.admin })),
                 }))
                 .with("Cache-Control", "no-store"),
@@ -449,13 +573,16 @@ fn accounts(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&str
     Some(match (method, parts) {
         (Method::Get, ["account"]) => match people.devices(id) {
             Ok((browsers, tokens)) => Answer::json(json!({
-                "name": me.person.name, "admin": me.person.admin, "password": me.person.password.is_some(),
+                "name": me.person.name, "admin": me.person.admin, "password": me.person.password.is_some(), "oidc": me.person.oidc.is_some(),
                 "browsers": browsers.iter().map(|b| json!({ "id": b.id, "agent": b.agent, "made": b.made, "seen": b.seen, "here": b.id == *here })).collect::<Vec<_>>(),
                 "tokens": tokens.iter().map(|t| json!({ "id": t.id, "name": t.name, "desktop": t.desktop, "made": t.made, "seen": t.seen })).collect::<Vec<_>>(),
             }))
             .with("Cache-Control", "no-store"),
             Err(no) => refused(no),
         },
+        (Method::Put, ["account", "password"]) if !hitsu.passwords => Answer::text(403, "Passwords are off on this Hitsu."),
+        (Method::Delete, ["account", "oidc"]) if !hitsu.passwords => Answer::text(400, "Passwords are off on this Hitsu, so this is the only way in."),
+        (Method::Delete, ["account", "oidc"]) => done(people.disconnect(id)),
         (Method::Put, ["account", "password"]) => {
             let from = from(hitsu, request);
             done(people.new_password(me, s("old"), s("new"), &from))
@@ -667,7 +794,7 @@ mod tests {
     use super::*;
 
     fn hitsu(hosts: &[&str]) -> Hitsu {
-        Hitsu { dir: PathBuf::new(), proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
+        Hitsu { dir: PathBuf::new(), url: None, oidc: None, passwords: true, proxies: vec![], people: People::open(Path::new("")), hosts: hosts.iter().map(|h| h.to_string()).collect(), saving: Mutex::new(()), games: Default::default() }
     }
 
     #[test]

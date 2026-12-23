@@ -18,6 +18,8 @@ serde = { version = "1", features = ["derive"] }
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "password-hash"] }
 ring = "0.17"
 base64 = "0.22"
+# asking the OIDC provider, which may be plain http at home (the core's own client is https only)
+ureq = "2"
 
 # tiny_http 0.12.0 with one change, in src/util/task_pool.rs: connections that arrive together each get a thread
 [patch.crates-io]

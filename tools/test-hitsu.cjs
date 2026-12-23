@@ -8,6 +8,8 @@ const bin = process.argv[2], data = fs.mkdtempSync(path.join(os.tmpdir(), "hitsu
 let failed = 0;
 const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what}${pass ? "" : " " + JSON.stringify(seen)}`); if (!pass) failed++; };
 
+// waits for something in the page. Playwright's own waitForFunction needs eval, which the page's rules (CSP) forbid.
+const until = async (pg, f, ms = 12000) => { for (const end = Date.now() + ms; ;) { try { if (await pg.evaluate(f)) return; } catch (e) { if (!/navigation|destroyed|not defined/.test(String(e))) throw e; } if (Date.now() > end) throw new Error("waited in vain for " + f); await new Promise(r => setTimeout(r, 60)); } };
 (async () => {
   const server = spawn(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] });
   const stop = setTimeout(() => server.kill(), 120000);
@@ -34,7 +36,7 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     welcomed.push(await p.evaluate(() => { const on = $("welcome").open; Welcome.close(); return on; })); return p;
   };
   // signed in and past any reload, however slow the computer is
-  const inside = pg => pg.waitForFunction(() => typeof Sign !== "undefined" && Sign.me && !$("sign").open && !document.querySelector("#welcome[open] form"), null, { timeout: 15000 }).then(() => pg.waitForTimeout(300));
+  const inside = pg => until(pg, () => typeof Sign !== "undefined" && Sign.me && !$("sign").open && !document.querySelector("#welcome[open] form"), 15000).then(() => pg.waitForTimeout(300));
   try {
     const p = await open(), ev = (f, x) => p.evaluate(f, x);
     ok("the page knows it runs on Hitsu", await ev(() => /^\d+\.\d+\.\d+$/.test(H) && Store === Hitsu));
@@ -148,7 +150,7 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     // an update from a Hitsu without accounts: after making the first one the library is there, without the welcome page
     server.kill(); await new Promise(r => server.once("exit", r)); fs.rmSync(path.join(data, "accounts.json"));
     const later = spawn(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] }); await new Promise(r => later.stderr.once("data", r));
-    const u = await (await b.newContext()).newPage(); await u.route(/^https:/, r => r.abort()); await u.goto(url); await u.waitForTimeout(500); await u.fill("[name=username]", "ann"); await u.fill("[name=password]", "anns password"); await u.fill("[name=again]", "anns password"); await u.keyboard.press("Enter"); await u.waitForFunction(() => typeof lib !== "undefined" && lib.games.length > 0, null, { timeout: 15000 }); await u.waitForTimeout(300);
+    const u = await (await b.newContext()).newPage(); await u.route(/^https:/, r => r.abort()); await u.goto(url); await u.waitForTimeout(500); await u.fill("[name=username]", "ann"); await u.fill("[name=password]", "anns password"); await u.fill("[name=again]", "anns password"); await u.keyboard.press("Enter"); await until(u, () => typeof lib !== "undefined" && lib.games.length > 0, 15000); await u.waitForTimeout(300);
     ok("a library from before accounts belongs to the first one", await u.evaluate(() => lib.games.length > 0 && !$("welcome").open && !$("sign").open && !$("main").inert)); later.kill(); await new Promise(r => later.once("exit", r));
 
     ok("no errors in the page", errors.length === 0, errors);

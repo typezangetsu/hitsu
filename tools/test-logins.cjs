@@ -20,7 +20,7 @@ const jar = r => r.set.split(";")[0];
   await new Promise((res, rej) => { server.stderr.on("data", d => { log += d; if (/on http/.test(log)) res(); }); server.on("exit", c => rej(new Error("hitsu exited " + c))); });
   try {
     const src = fs.readFileSync(path.join(__dirname, "../src/main.rs"), "utf8").split("#[cfg(test)]")[0];
-    const open = new Set(["GET info", "GET session", "POST session", "POST session/first", "POST session/invite"]);
+    const open = new Set(["GET info", "GET session", "POST session", "POST session/first", "POST session/invite", "POST oidc/start", "GET oidc/callback"]);
     const routes = [...src.matchAll(/\(Method::(\w+), \[([^\]]+)\]/g)].map(m => [m[1].toUpperCase(), m[2].split(",").map(s => s.trim()).map(s => s.startsWith('"') ? s.slice(1, -1) : "x.png").join("/")]);
     routes.push(["DELETE", "session"]);
     const closed = routes.filter(([m, p]) => !open.has(`${m} ${p}`));

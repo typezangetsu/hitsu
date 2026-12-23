@@ -2006,7 +2006,7 @@ else { $("hitsu-h").hidden = $("hitsu-set").hidden = true; }
    new Hitsu makes the first account; an invite link (#invite=…) leads to choosing a password. The page itself holds
    nothing secret: the library only comes once the server says yes. ---------- */
 const Sign = (() => {
-  const dlg = $("sign"), form = $("sign-form"), self = { me: null }, behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer");
+  const dlg = $("sign"), form = $("sign-form"), self = { me: null, passwords: true, oidc: null, url: null }, behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer");
   const post = async (path, body) => {
     let r; try { r = await fetch("api/v1/" + path, { method: "POST", headers: { "X-Hitsu": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch (e) { throw "Hitsu can't be reached. Try again in a moment."; }
     if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`; return r.status === 204 ? null : r.json();
@@ -2022,10 +2022,19 @@ const Sign = (() => {
     if ("again" in v && v.password !== v.again) return no(form.elements.again, "The two passwords aren't the same.");
     return v;
   }
-  // one page: a title, a line, the fields, a button. run gets the values and signs in.
-  function show(title, words, fields, button, run, after) {
+  // the way through the OIDC provider: this page (or a tab next to it) goes there and comes back signed in. Hitsu is only
+  // known there by its own address, so the way starts from that one.
+  async function through(body, tab) {
+    if (location.origin !== self.oidc.url) { if (body.for === "link") throw `Open Hitsu at ${self.oidc.url} to do that.`; (tab || window).location.href = self.oidc.url + "/" + location.hash; return; }
+    try { (tab || window).location.href = (await post("oidc/start", body)).url; } catch (e) { tab?.close(); throw e; }
+  }
+  const SAID = { failed: () => `Signing in with ${self.oidc?.name || "OIDC"} didn't work. Try again; Hitsu's log says why.`, cancelled: () => "The sign-in was cancelled.", unknown: () => `That ${self.oidc?.name || "OIDC"} login has no account on this Hitsu. Ask its admin for an invite link.`, taken: () => `That ${self.oidc?.name || "OIDC"} login belongs to another account, or the link was used already.`, linked: () => `Connected. You can sign in with ${self.oidc?.name || "OIDC"} from now on.` };
+  // below a form with a password: the other way in
+  const or = (text, run) => { const b = h("button", { type: "button", className: "btn", textContent: text, onclick: async () => { const note = b.closest("form").querySelector(".sign-note"); b.disabled = true; note.textContent = ""; try { await run(); } catch (e) { note.textContent = String(e?.message || e); } setTimeout(() => b.disabled = false, 1500); } }); return h("div", { className: "sign-or" }, h("span", { textContent: "or" }), b); };
+  // one page: a title, a line, the fields, a button. run gets the values and signs in. more goes below the button.
+  function show(title, words, fields, button, run, after, more) {
     const note = h("p", { className: "sign-note", role: "alert" }), b = h("button", { className: "btn primary", textContent: button });
-    form.replaceChildren(h("img", { src: "mark.png", alt: "", width: 64, height: 64 }), h("h2", { id: "sign-title", textContent: title }), ...(words ? [h("p", { textContent: words })] : []), ...fields, note, b);
+    form.replaceChildren(h("img", { src: "mark.png", alt: "", width: 64, height: 64 }), h("h2", { id: "sign-title", textContent: title }), ...(words ? [h("p", { textContent: words })] : []), ...fields, note, b, ...(more ? [more] : []));
     form.onsubmit = async e => {
       e.preventDefault(); if (b.disabled) return; const v = values(form, note); if (!v) return;
       b.disabled = true;
@@ -2046,36 +2055,49 @@ const Sign = (() => {
     } catch (e) { return false; }
   }
   const state = async () => { const r = await fetch("api/v1/session", { cache: "no-store" }); if (!r.ok) throw (await r.text()).slice(0, 300); return r.json(); };
-  const signIn = (words, props, after) => show("Sign in", words, [user(props), field("Password", "password", { type: "password", autocomplete: "current-password" })], "Sign in", v => post("session", { name: v.username, password: v.password }), after);
+  const never = new Promise(() => {}), learn = s => { self.passwords = s.passwords !== false; self.oidc = s.oidc || null; self.url = s.url || null; return s; };
+  // other: the way through the provider, where the page itself mustn't leave
+  const signIn = (words, props, after, other) => {
+    const go = other || (() => through({})), name = self.oidc && "Sign in with " + self.oidc.name;
+    if (!self.passwords) return show("Sign in", words, [], name, go, other ? async () => {} : () => never);
+    show("Sign in", words, [user(props), field("Password", "password", { type: "password", autocomplete: "current-password" })], "Sign in", v => post("session", { name: v.username, password: v.password }), after, name && or(name, go));
+  };
   self.start = async () => {
     if (!H) return; document.body.classList.add("unsigned"); addEventListener("hashchange", () => { if (/^#invite=/.test(location.hash)) location.reload(); });
-    const never = new Promise(() => {}), open = () => document.body.classList.remove("unsigned"), code = /^#invite=([\w-]+)/.exec(location.hash)?.[1];
-    let s; for (;;) { try { s = await state(); break; } catch (e) { open(); show("Hitsu isn't answering", String(e?.message || e), [], "Try again", async () => {}); await new Promise(ok => { form.onsubmit = e => { e.preventDefault(); ok(); }; }); } }
+    const open = () => document.body.classList.remove("unsigned"), code = /^#invite=([\w-]+)/.exec(location.hash)?.[1], word = /^#oidc=(\w+)/.exec(location.hash)?.[1];
+    let s; for (;;) { try { s = learn(await state()); break; } catch (e) { open(); show("Hitsu isn't answering", String(e?.message || e), [], "Try again", async () => {}); await new Promise(ok => { form.onsubmit = e => { e.preventDefault(); ok(); }; }); } }
+    const said = Object.hasOwn(SAID, word || "") ? SAID[word]() : ""; if (word) history.replaceState(null, "", location.pathname);
     // someone new makes their account as the first step of the welcome page, and goes on from there
-    const begin = async (name, make) => {
-      open(); await Welcome.account(name, make); history.replaceState(null, "", location.pathname); const id = (await state()).person;
+    const begin = async (name, make, other) => {
+      open(); await Welcome.account(name, make, self.oidc && (() => through(other)), said); history.replaceState(null, "", location.pathname); const id = (await state()).person;
       if (own(id.id)) { location.reload(); return never; } self.me = id; Account.start(); return true;
     };
-    if (s.first) return begin("", v => post("session/first", { name: v.username, password: v.password }));
+    if (s.first) return begin("", v => post("session/first", { name: v.username, password: v.password }), {});
     if (code) {
       try {
-        const who = await post("session/invite", { code }), use = v => post("session/invite", { code, password: v.password }); if (who.new) return begin(who.name, use);
-        show(`Hello ${who.name}`, "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], "Save the password", use);
+        const who = await post("session/invite", { code }), use = v => post("session/invite", { code, password: v.password }); if (who.new || !self.passwords) return begin(who.name, use, { for: "invite", code });
+        show(`Hello, ${who.name}`, "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], "Save the password", use);
       } catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hitsu", async () => {}); }
       open(); return never;
     }
-    if (!s.person) { signIn(""); open(); return never; }
-    self.me = s.person; if (own(s.person.id)) { location.reload(); return never; } dlg.close(); for (const e of behind()) e.inert = false; if (!$("panel").classList.contains("open")) $("panel").inert = true; open(); Account.start();
+    if (!s.person) { signIn(""); if (said) form.querySelector(".sign-note").textContent = said; open(); return never; }
+    self.me = s.person; if (own(s.person.id)) { location.reload(); return never; } dlg.close(); for (const e of behind()) e.inert = false; if (!$("panel").classList.contains("open")) $("panel").inert = true; open(); Account.start(); if (said) setTimeout(() => toast(said, word !== "linked"), 600);
   };
   // signed out while the page was open: what was typed stays, and is saved after signing in again
   self.again = () => {
     if (dlg.open) return;
-    signIn(unsaved ? "You were signed out. The changes on this page are saved once you're back." : "You were signed out.", { value: self.me.name }, async () => {
+    const back = async () => {
       const s = await state(); if (s.person?.id !== self.me.id) return enter();
       dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; if (unsaved) persist(); Others.look();
-    });
+    };
+    // the provider opens in a tab of its own, and this page waits for it with what was typed
+    const aside = async () => {
+      const tab = window.open("about:blank"); if (!tab) throw "The browser blocked the new tab. Allow it for this page, then try again."; tab.opener = null; await through({}, tab);
+      const look = setInterval(async () => { if (!dlg.open) return clearInterval(look); try { if ((await state()).person) { clearInterval(look); tab.close(); await back(); } } catch (e) {} }, 1500);
+    };
+    signIn(unsaved ? "You were signed out. The changes on this page are saved once you're back." : "You were signed out.", { value: self.me.name }, back, aside);
   };
-  Object.assign(self, { values, user, fresh });
+  Object.assign(self, { values, user, fresh, or, through });
   self.out = async () => { await saving.catch(() => {}); await Hitsu.ask("session", { method: "DELETE" }); self.me = null; enter(); };
   return self;
 })();
@@ -2098,30 +2120,35 @@ const Account = (() => {
   const input = props => h("input", { spellcheck: false, autocapitalize: "none", ...props });
   // Settings is one form already, so Enter in a field is caught by hand
   const enter = (box, run) => { box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); run(); } }); return box; };
-  const invite = code => location.origin + location.pathname + "#invite=" + code;
+  const invite = code => (Sign.url ? Sign.url + "/" : location.origin + location.pathname) + "#invite=" + code;
   let made = null;      // the token or invite just made, shown until Settings is left
 
   async function account(box) {
-    const a = await Hitsu.ask("account"), again = () => draw("account"), pass = note(), tok = note();
+    const a = await Hitsu.ask("account"), again = () => draw("account"), pass = note(), tok = note(), oid = note(), by = Sign.oidc?.name;
     const old = input({ type: "password", placeholder: "Current password", ariaLabel: "Current password", autocomplete: "current-password" }), now = input({ type: "password", placeholder: "New password", ariaLabel: "New password", autocomplete: "new-password" });
     const change = async () => { if (now.value.length < 8) return say(pass, "The password needs at least 8 characters.", true); try { await Hitsu.ask("account/password", { method: "PUT", body: JSON.stringify({ old: old.value, new: now.value }) }); old.value = now.value = ""; await again(); toast("Password changed. Your other browsers and desktop apps are signed out."); } catch (e) { say(pass, String(e), true); } };
     const name = input({ type: "text", placeholder: "What it's for", ariaLabel: "What the token is for", maxLength: 60, autocomplete: "off" });
     const make = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("account/tokens", { method: "POST", body: JSON.stringify({ name: name.value }) }); made = { tab: "account", words: `The token for ${name.value.trim()}. It's shown only now, so copy it.`, value: r.token }; await again(); } catch (e) { say(tok, String(e), true); } };
     const drop = d => async () => { await Hitsu.ask("account/devices/" + d.id, { method: "DELETE" }); again(); }, apps = a.tokens.filter(t => t.desktop), tokens = a.tokens.filter(t => !t.desktop);
+    const proof = Sign.passwords && a.password && input({ type: "password", placeholder: "Current password", ariaLabel: `Current password, to connect ${by}`, autocomplete: "current-password" });
+    const connect = async () => { if (proof && !proof.value) return proof.focus(); try { await saving.catch(() => {}); await Sign.through({ for: "link", password: proof ? proof.value : "" }); } catch (e) { say(oid, String(e?.message || e), true); } };
+    const apart = async () => { try { await Hitsu.ask("account/oidc", { method: "DELETE" }); await again(); } catch (e) { say(oid, String(e), true); } };
+    const other = !by ? [] : [h("h3", { textContent: by }), !a.oidc && proof && h("p", { className: "hint", textContent: `Connect your ${by} login to sign in with it as well.` }), a.oidc ? h("div", { className: "me" }, h("p", { textContent: `Connected. Signing in with ${by} opens this account.` }), Sign.passwords && a.password && sure("Disconnect", "Disconnect?", apart)) : enter(h("div", { className: "row link-form" }, proof || h("p", { className: "hint", textContent: `Connect your ${by} login to sign in with it.` }), btn("Connect", connect)), connect), oid];
+    const words = Sign.passwords ? [h("h3", { textContent: "Password" }), enter(h("div", { className: "row link-form" }, h("input", { type: "text", autocomplete: "username", value: a.name, hidden: true }), a.password && old, now, btn("Change", change, "primary")), change), pass] : [];
     box.replaceChildren(h("h3", { textContent: "Signed in" }), h("div", { className: "me" }, h("p", {}, h("b", { textContent: a.name }), a.admin ? " · admin" : ""), btn("Sign out", Sign.out)),
-      h("h3", { textContent: "Password" }), enter(h("div", { className: "row link-form" }, h("input", { type: "text", autocomplete: "username", value: a.name, hidden: true }), a.password && old, now, btn("Change", change, "primary")), change), pass,
+      ...words, ...other,
       h("h3", { textContent: "Signed-in devices" }), h("ul", { className: "rows" }, ...a.browsers.sort((x, y) => y.here - x.here || y.seen - x.seen).map(b => line(browser(b.agent), b.here ? "This browser" : `Used ${day(b.seen)}`, !b.here && btn("Sign out", drop(b)))), ...apps.map(t => line(t.name, `Hakobune app, used ${day(t.seen)}`, btn("Sign out", drop(t))))),
       h("h3", { textContent: "Tokens" }), h("p", { className: "hint", textContent: "For a script or another app that reads or changes this library. A token can't open Account or People." }), made?.tab === "account" && once(made.words, made.value),
       tokens.length && h("ul", { className: "rows" }, ...tokens.map(t => line(t.name, `Used ${day(t.seen)}`, sure("Remove", "Remove for good?", drop(t))))), enter(h("div", { className: "row link-form" }, name, btn("Make a token", make)), make), tok);
   }
   async function people(box) {
     const all = await Hitsu.ask("people"), again = () => draw("people"), n = note(), name = input({ type: "text", placeholder: "Username", ariaLabel: "Username of the new person", maxLength: 40, autocomplete: "off" });
-    const link = (who, code, isNew) => { made = { tab: "people", words: `Send this link to ${who}. It opens a page to choose ${isNew ? "a" : "a new"} password, works once, and ends after 7 days.`, value: invite(code) }; };
+    const link = (who, code, isNew) => { made = { tab: "people", words: `Send this link to ${who}. It opens a page to ${Sign.passwords ? `choose ${isNew ? "a" : "a new"} password` : `sign in with ${Sign.oidc.name}`}, works once, and ends after 7 days.`, value: invite(code) }; };
     const add = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("people", { method: "POST", body: JSON.stringify({ name: name.value }) }); link(name.value.trim(), r.code, true); await again(); } catch (e) { say(n, String(e), true); } };
     const act = run => async () => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } };
     box.replaceChildren(h("h3", { textContent: "People" }), h("p", { className: "hint", textContent: "Everyone here has a library of their own, which the others don't see." }), made?.tab === "people" && once(made.words, made.value),
       h("ul", { className: "rows" }, ...all.map(p => { const me = p.id === Sign.me.id; return line(p.name, [me && "You", p.admin && "Admin", !p.ready && (p.invited ? "Hasn't used the invite link yet" : "The invite link is too old")].filter(Boolean).join(" · ") || "Member",
-        !me && btn(p.ready ? "New password link" : "New invite link", act(async () => link(p.name, (await Hitsu.ask(`people/${p.id}/invite`, { method: "POST" })).code, !p.ready))),
+        !me && btn(p.ready && Sign.passwords ? "New password link" : "New invite link", act(async () => link(p.name, (await Hitsu.ask(`people/${p.id}/invite`, { method: "POST" })).code, !p.ready))),
         !me && btn(p.admin ? "Make member" : "Make admin", act(() => Hitsu.ask("people/" + p.id, { method: "PUT", body: JSON.stringify({ admin: !p.admin }) }))),
         !me && !p.first && sure("Remove", "Remove?", act(() => Hitsu.ask("people/" + p.id, { method: "DELETE" })))); })),
       h("h3", { textContent: "Add someone" }), enter(h("div", { className: "row link-form" }, name, btn("Add", add, "primary")), add), n, h("p", { className: "hint", textContent: "When an account is removed, its library stays on the server, in the folder people." }));
@@ -2144,17 +2171,18 @@ const Welcome = (() => {
   let making = null;
   draw.account = () => {
     if (Sign.me) return ["Your account", p("Signed in as ", h("b", { textContent: Sign.me.name }), "."), h("p", { className: "hint", textContent: "The password, signed-in devices and tokens are in Settings, Account." })];
-    const { name } = making, form = h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), h("p", { className: "sign-note", role: "alert" }), h("button", { hidden: true }));
+    const { name, other, said } = making, by = Sign.oidc?.name, note = h("p", { className: "sign-note", role: "alert", textContent: said || "" });
+    const form = Sign.passwords ? h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), note, h("button", { hidden: true }), ...(other ? [Sign.or("Continue with " + by, other)] : [])) : h("form", { className: "sign-fields" }, note);
     form.addEventListener("submit", e => { e.preventDefault(); make(); }); setTimeout(() => [...form.elements].find(x => x.matches("input") && !x.readOnly)?.focus(), 0);
-    return [name ? `Welcome ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
-      h("h3", { textContent: name ? "Choose your password" : "Make the first account" }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), form];
+    return [name ? `Welcome, ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
+      h("h3", { textContent: !name ? "Make the first account" : Sign.passwords ? "Choose your password" : `Sign in with ${by}` }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), name && !Sign.passwords && p(`Your ${by} login opens this account from then on.`), form];
   };
   async function make() {
-    const form = body.querySelector("form"), note = form.querySelector(".sign-note"), next = $("welcome-next"); if (next.disabled) return; const v = Sign.values(form, note); if (!v) return;
-    next.disabled = true; try { await making.run(v); making.done(); } catch (e) { note.textContent = String(e?.message || e); next.disabled = false; }
+    const form = body.querySelector("form"), note = form.querySelector(".sign-note"), next = $("welcome-next"); if (next.disabled) return; const v = Sign.passwords ? Sign.values(form, note) : {}; if (!v) return;
+    next.disabled = true; try { if (!Sign.passwords) { await making.other(); setTimeout(() => next.disabled = false, 1500); return; } await making.run(v); making.done(); } catch (e) { note.textContent = String(e?.message || e); next.disabled = false; }
   }
   // resolves once the account is there; the page then loads the library, and goes on with the next step
-  const account = (name, run) => new Promise(done => { making = { name, run, done }; for (const e of behind()) e.inert = true; dlg.show(); show(0); });
+  const account = (name, run, other, said) => new Promise(done => { making = { name, run, other, said, done }; for (const e of behind()) e.inert = true; dlg.show(); show(0); });
   draw.start = () => {
     const tabs = h("div", { className: "choices", role: "group", ariaLabel: "What to keep track of" }), cur = h("div", { className: "choices", role: "group", ariaLabel: "Currency" });
     const fill = () => {
@@ -2208,7 +2236,7 @@ const Welcome = (() => {
     at = Math.max(0, Math.min(STEPS.length - 1, k)); const [title, ...kids] = draw[STEPS[at][0]]();
     body.replaceChildren(h("h2", { id: "welcome-title", textContent: title }), ...kids.filter(Boolean)); body.dataset.step = STEPS[at][0]; body.scrollTop = 0;
     $("welcome-steps").replaceChildren(...STEPS.map(([, t], n) => { const b = h("button", { type: "button", onclick: () => show(n) }, h("i", { textContent: n + 1 }), h("span", { textContent: t })); if (n === at) b.setAttribute("aria-current", "step"); b.classList.toggle("done", n < at); b.disabled = H && !Sign.me && n > 0; return h("li", {}, b); }));
-    const last = at === STEPS.length - 1, signing = H && !Sign.me; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || signing || ui.welcomed; $("welcome-next").disabled = false; $("welcome-next").textContent = last ? "Open Hakobune" : signing ? "Make the account" : "Next";
+    const last = at === STEPS.length - 1, signing = H && !Sign.me; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || signing || ui.welcomed; $("welcome-next").disabled = false; $("welcome-next").textContent = last ? "Open Hakobune" : signing ? (Sign.passwords ? "Make the account" : `Continue with ${Sign.oidc.name}`) : "Next";
     if (focus && !signing) body.focus({ preventScroll: true });
   }
   function close() { if (!dlg.open) return; ui.welcomed = true; keepUi(); dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; Wall.reset(); render(); Wall.reveal(); }
