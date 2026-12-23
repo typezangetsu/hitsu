@@ -6,6 +6,10 @@ up for something new or changed, the last for fixes and packaging.
 
 ## Unreleased
 
+### Fixed
+- A page could stay blank or half loaded, most often on the first visit: connections that arrived at the same moment could
+  leave one waiting until another closed. The cause was in tiny_http, which is now included with that corrected.
+
 ### Added
 - The Hakobune desktop app can connect (Settings, Library), from the version that comes with this one: it keeps a full
   copy and sends its changes when the server can be reached.

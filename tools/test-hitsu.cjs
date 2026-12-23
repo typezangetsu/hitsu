@@ -12,6 +12,15 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
   const server = spawn(bin, [], { env: { ...process.env, HITSU_DATA: data, HITSU_ADDR: `127.0.0.1:${port}` }, stdio: ["ignore", "ignore", "pipe"] });
   const stop = setTimeout(() => server.kill(), 120000);
   await new Promise((res, rej) => { server.stderr.on("data", d => /on http/.test(d) && res()); server.on("exit", c => rej(new Error("hitsu exited " + c))); });
+  // connections that arrive at the same moment, as a browser's do, are all answered, on a server that has just started
+  for (let round = 0, stuck = 0; round < 12; round++) {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "hitsu-burst-")), at = port + 1000, s = spawn(bin, [], { env: { ...process.env, HITSU_DATA: d, HITSU_ADDR: `127.0.0.1:${at}` }, stdio: ["ignore", "ignore", "pipe"] });
+    await new Promise(r => s.stderr.once("data", r));
+    const all = Array.from({ length: 12 }, () => { const c = require("net").connect(at, "127.0.0.1"); c.on("data", () => { c.got = true; }); c.on("error", () => {}); c.write(`GET /api/v1/info HTTP/1.1\r\nHost: 127.0.0.1:${at}\r\n\r\n`); return c; });
+    for (let n = 0; n < 80 && all.some(c => !c.got); n++) await new Promise(r => setTimeout(r, 25));
+    stuck += all.filter(c => !c.got).length; all.forEach(c => c.destroy()); s.kill(); await new Promise(r => s.once("exit", r)); fs.rmSync(d, { recursive: true, force: true });
+    if (round === 11) ok("connections that arrive together are all answered", stuck === 0, stuck);
+  }
   const b = await chromium.launch(process.argv[4] ? { executablePath: process.argv[4] } : {});
   const url = `http://127.0.0.1:${port}/`, errors = [], welcomed = [];
   const open = async () => {
