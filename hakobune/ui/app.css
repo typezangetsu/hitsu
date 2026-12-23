@@ -412,7 +412,13 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root[data-theme="vhs"] .bulk select, :root[data-theme="vhs"] .bulk input:not([type]) { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); font-size: 12px; }
 :root[data-theme="vhs"] .list tbody tr.picked { background: #dfe6f3; }
 
-/* scrollbars */
+/* scrollbars: with a mouse they take their own space, so they never lie over a button (the Linux app draws them on top) */
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme="vhs"]) ::-webkit-scrollbar { width: .625rem; height: .625rem; }
+  :root:not([data-theme="vhs"]) ::-webkit-scrollbar-track { background: none; } :root:not([data-theme="vhs"]) ::-webkit-scrollbar-corner { background: none; }
+  :root:not([data-theme="vhs"]) ::-webkit-scrollbar-thumb { background: var(--fill2) padding-box; border: 2px solid transparent; border-radius: .625rem; }
+  :root:not([data-theme="vhs"]) ::-webkit-scrollbar-thumb:hover { background-color: var(--ink3); }
+}
 :root[data-theme="vhs"] ::-webkit-scrollbar { width: 16px; height: 16px; }
 :root[data-theme="vhs"] ::-webkit-scrollbar-track { background: repeating-conic-gradient(var(--face) 0 25%, #fff 0 50%) 0 0 / 2px 2px; }
 :root[data-theme="vhs"] ::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--out); }
@@ -674,7 +680,7 @@ body.view-wall.panel-open main { padding-right: 0; }
 .scan-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem; width: 100%; margin-top: .125rem; } .batch .scan-pick select { width: auto; margin: 0; } .batch .scan-pick select:nth-child(2) { flex: 1 1 10rem; min-width: 0; }
 .batch-row .scan-pick input { flex: 1 1 10rem; width: auto; height: 1.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); padding: 0 .5rem; font-size: .8125rem; }
 .batch-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .5rem .25rem; border-bottom: 1px solid var(--line); min-height: 5.25rem; }
-.batch-row:last-child { border-bottom: 0; }
+.batch-row:last-child { border-bottom: 0; } .batch-row > .tag { cursor: default; user-select: none; -webkit-user-select: none; }
 .batch-row.off .th, .batch-row.off .batch-t b, .batch-row.off .batch-t small { opacity: .5; }
 .batch-row input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
 .batch-t { display: grid; gap: .125rem; min-width: 0; justify-items: start; }
