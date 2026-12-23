@@ -2074,7 +2074,10 @@ const Sign = (() => {
     return never;
   }
   // below a form with a password: the other way in
-  const or = (text, run) => { const b = h("button", { type: "button", className: "btn", textContent: text, onclick: async () => { const note = b.closest("form").querySelector(".sign-note"); b.disabled = true; note.textContent = ""; try { await run(); } catch (e) { note.textContent = String(e?.message || e); } setTimeout(() => b.disabled = false, 1500); } }); return h("div", { className: "sign-or" }, h("span", { textContent: "or" }), b); };
+  const way = (text, run) => { const b = h("button", { type: "button", className: "btn", textContent: text, onclick: async () => { const note = b.closest("form").querySelector(".sign-note"); b.disabled = true; note.textContent = ""; try { await run(); } catch (e) { note.textContent = String(e?.message || e); } setTimeout(() => b.disabled = false, 1500); } }); return b; };
+  const or = (text, run) => h("div", { className: "sign-or" }, h("span", { textContent: "or" }), way(text, run));
+  // where an account is made it comes first: below the password it looks like the button that sends the password
+  const first = (text, words, below, run) => h("div", { className: "sign-or" }, way(text, run), h("p", { className: "hint", textContent: words }), h("span", { textContent: below }));
   // one page: a title, a line, the fields, a button. run gets the values and signs in. more goes below the button.
   function show(title, words, fields, button, run, after, more) {
     const note = h("p", { className: "sign-note", role: "alert" }), b = h("button", { className: "btn primary", textContent: button });
@@ -2141,7 +2144,7 @@ const Sign = (() => {
     };
     signIn(unsaved ? "You were signed out. The changes on this page are saved once you're back." : "You were signed out.", { value: self.me.name }, back, aside);
   };
-  Object.assign(self, { values, user, fresh, or, through });
+  Object.assign(self, { values, user, fresh, or, first, through });
   self.out = async () => { await saving.catch(() => {}); await Hitsu.ask("session", { method: "DELETE" }); self.me = null; enter(); };
   return self;
 })();
@@ -2169,8 +2172,8 @@ const Account = (() => {
 
   async function account(box) {
     const a = await Hitsu.ask("account"), again = () => draw("account"), pass = note(), tok = note(), oid = note(), by = Sign.oidc?.name;
-    const old = input({ type: "password", placeholder: "Current password", ariaLabel: "Current password", autocomplete: "current-password" }), now = input({ type: "password", placeholder: "New password", ariaLabel: "New password", autocomplete: "new-password" });
-    const change = async () => { if (now.value.length < 8) return say(pass, "The password needs at least 8 characters.", true); try { await Hitsu.ask("account/password", { method: "PUT", body: JSON.stringify({ old: old.value, new: now.value }) }); old.value = now.value = ""; await again(); toast("Password changed. Your other browsers and desktop apps are signed out."); } catch (e) { say(pass, String(e), true); } };
+    const old = input({ type: "password", placeholder: "Current password", ariaLabel: "Current password", autocomplete: "current-password" }), now = input({ type: "password", placeholder: "New password", ariaLabel: "New password", autocomplete: "new-password" }), twice = input({ type: "password", placeholder: "New password again", ariaLabel: "New password again", autocomplete: "new-password" });
+    const change = async () => { if (now.value.length < 8) return say(pass, "The password needs at least 8 characters.", true); if (now.value !== twice.value) return say(pass, "The two new passwords aren't the same.", true); try { await Hitsu.ask("account/password", { method: "PUT", body: JSON.stringify({ old: old.value, new: now.value }) }); old.value = now.value = ""; await again(); toast("Password changed. Your other browsers and desktop apps are signed out."); } catch (e) { say(pass, String(e), true); } };
     const name = input({ type: "text", placeholder: "What it's for", ariaLabel: "What the token is for", maxLength: 60, autocomplete: "off" });
     const make = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("account/tokens", { method: "POST", body: JSON.stringify({ name: name.value }) }); made = { tab: "account", words: `The token for ${name.value.trim()}. It's shown only now, so copy it.`, value: r.token }; await again(); } catch (e) { say(tok, String(e), true); } };
     const drop = d => async () => { await Hitsu.ask("account/devices/" + d.id, { method: "DELETE" }); again(); }, apps = a.tokens.filter(t => t.desktop), tokens = a.tokens.filter(t => !t.desktop);
@@ -2178,7 +2181,7 @@ const Account = (() => {
     const connect = async () => { if (proof && !proof.value) return proof.focus(); try { await saving.catch(() => {}); await Sign.through({ for: "link", password: proof ? proof.value : "" }); } catch (e) { say(oid, String(e?.message || e), true); } };
     const apart = async () => { try { await Hitsu.ask("account/oidc", { method: "DELETE" }); await again(); } catch (e) { say(oid, String(e), true); } };
     const other = !by ? [] : [h("h3", { textContent: by }), !a.oidc && proof && h("p", { className: "hint", textContent: `Connect your ${by} login to sign in with it as well.` }), a.oidc ? h("div", { className: "me" }, h("p", { textContent: `Connected. Signing in with ${by} opens this account.` }), Sign.passwords && a.password && sure("Disconnect", "Disconnect?", apart)) : enter(h("div", { className: "row link-form" }, proof || h("p", { className: "hint", textContent: `Connect your ${by} login to sign in with it.` }), btn("Connect", connect)), connect), oid];
-    const words = Sign.passwords ? [h("h3", { textContent: "Password" }), enter(h("div", { className: "row link-form" }, h("input", { type: "text", autocomplete: "username", value: a.name, hidden: true }), a.password && old, now, btn("Change", change, "primary")), change), pass] : [];
+    const words = Sign.passwords ? [h("h3", { textContent: "Password" }), enter(h("div", { className: "row link-form" }, h("input", { type: "text", autocomplete: "username", value: a.name, hidden: true }), a.password && old, now, twice, btn("Change", change, "primary")), change), pass] : [];
     box.replaceChildren(h("h3", { textContent: "Signed in" }), h("div", { className: "me" }, h("p", {}, h("b", { textContent: a.name }), a.admin ? " · admin" : ""), btn("Sign out", Sign.out)),
       ...words, ...other,
       h("h3", { textContent: "Signed-in devices" }), h("ul", { className: "rows" }, ...a.browsers.sort((x, y) => y.here - x.here || y.seen - x.seen).map(b => line(browser(b.agent), b.here ? "This browser" : `Used ${day(b.seen)}`, !b.here && btn("Sign out", drop(b)))), ...apps.map(t => line(t.name, `Hakobune app, used ${day(t.seen)}`, btn("Sign out", drop(t))))),
@@ -2216,7 +2219,7 @@ const Welcome = (() => {
   draw.account = () => {
     if (Sign.me) return ["Your account", p("Signed in as ", h("b", { textContent: Sign.me.name }), "."), h("p", { className: "hint", textContent: "The password, signed-in devices and tokens are in Settings, Account." })];
     const { name, other, said } = making, by = Sign.oidc?.name, note = h("p", { className: "sign-note", role: "alert", textContent: said || "" });
-    const form = Sign.passwords ? h("form", { className: "sign-fields", noValidate: true }, Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), note, h("button", { hidden: true }), ...(other ? [Sign.or("Continue with " + by, other)] : [])) : h("form", { className: "sign-fields" }, note);
+    const form = Sign.passwords ? h("form", { className: "sign-fields", noValidate: true }, other && Sign.first("Continue with " + by, `The ${by} login opens the account. No password needed here.`, "or with a password", other), Sign.user(name ? { value: name, readOnly: true } : {}), ...Sign.fresh(), note, h("button", { hidden: true })) : h("form", { className: "sign-fields" }, note);
     form.addEventListener("submit", e => { e.preventDefault(); make(); }); setTimeout(() => [...form.elements].find(x => x.matches("input") && !x.readOnly)?.focus(), 0);
     return [name ? `Welcome, ${name}` : "Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves."),
       h("h3", { textContent: !name ? "Make the first account" : Sign.passwords ? "Choose your password" : `Sign in with ${by}` }), !name && p("It becomes the admin, who can add other people later. A library that is on this server already goes to this account."), name && !Sign.passwords && p(`Your ${by} login opens this account from then on.`), form];
