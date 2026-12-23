@@ -6,6 +6,8 @@ up for something new or changed, the last for fixes and packaging.
 
 ## Unreleased
 
+## 0.3.0 pre-alpha (2026-12-24)
+
 Serves Hakobune 0.18.0. The desktop app has to be updated to 0.18.0 as well: older versions can't sign in.
 
 ### Added

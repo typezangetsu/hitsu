@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "hakobune-core"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "base64",
  "quick-xml",
@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "hitsu"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "base64",
