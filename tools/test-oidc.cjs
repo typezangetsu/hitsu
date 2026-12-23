@@ -12,6 +12,8 @@ const ask = (method, url, { body, cookie, headers = {} } = {}) => new Promise((r
 const jar = r => r.set.map(c => c.split(";")[0]).find(c => /^hitsu=./.test(c));
 let server, log = "";
 const run = async (dir, env) => { log = ""; server = spawn(bin, [], { env: { ...process.env, HITSU_DATA: dir, HITSU_ADDR: `127.0.0.1:${port}`, ...env }, stdio: ["ignore", "ignore", "pipe"] }); await new Promise((res, rej) => { server.stderr.on("data", d => { log += d; if (/on http/.test(log)) res(); }); server.once("exit", c => rej(new Error("hitsu exited " + c))); }); };
+// a line of the log can arrive after the answer it belongs to
+const logged = async re => { for (let n = 0; n < 60 && !re.test(log); n++) await new Promise(r => setTimeout(r, 50)); return re.test(log); };
 const stop = async () => { server.removeAllListeners("exit"); server.kill(); await new Promise(r => server.once("exit", r)); };
 
 (async () => {
@@ -58,7 +60,7 @@ const stop = async () => { server.removeAllListeners("exit"); server.kill(); awa
     ok("a connection isn't made for somebody else who is signed in", (await ask("GET", at2, { cookie: `${st2}; ${ann}` })).to === "/#oidc=failed");
     ok("connecting works", (await go({ for: "link", password: "bobs password" }, bob)).to === "/#oidc=linked" && !!jar(await go()));
     p.who = { sub: "1" }; ok("one login can't be on two accounts", (await go({ for: "link", password: "bobs password" }, bob)).to === "/#oidc=taken");
-    ok("nothing secret is in the log", !["s3cret", add.code, bob.split("=")[1], "bobs password", "at-1"].some(x => log.includes(x)) && /has no account here/.test(log), log);
+    const told = await logged(/has no account here/); ok("nothing secret is in the log", !["s3cret", add.code, bob.split("=")[1], "bobs password", "at-1"].some(x => log.includes(x)) && told, log);
     await stop();
 
     // provider down, sign-up, passwords off
@@ -71,8 +73,8 @@ const stop = async () => { server.removeAllListeners("exit"); server.kill(); awa
 
     // half set up
     await run(data, { HITSU_URL: base, HITSU_OIDC_ISSUER: p.issuer, HITSU_PASSWORDS: "off" }); const half = (await ask("GET", "session")).json;
-    ok("half set up: what's missing is named, Hitsu runs and passwords stay on", /until HITSU_OIDC_CLIENT_ID, HITSU_OIDC_CLIENT_SECRET are set/.test(log) && half.oidc === null && half.passwords === true && (await ask("POST", "session", { body: { name: "bob", password: "bobs password" } })).status === 204, log);
-    await stop(); await run(data, { ...env, HITSU_OIDC_CLIENT_SECRET: "wrong" }); ok("a wrong secret is refused and named in the log", (await go()).to === "/#oidc=failed" && /invalid_client/.test(log), log);
+    ok("half set up: what's missing is named, Hitsu runs and passwords stay on", await logged(/until HITSU_OIDC_CLIENT_ID, HITSU_OIDC_CLIENT_SECRET are set/) && half.oidc === null && half.passwords === true && (await ask("POST", "session", { body: { name: "bob", password: "bobs password" } })).status === 204, log);
+    await stop(); await run(data, { ...env, HITSU_OIDC_CLIENT_SECRET: "wrong" }); ok("a wrong secret is refused and named in the log", (await go()).to === "/#oidc=failed" && await logged(/invalid_client/), log);
     ok("HITSU_URL's name is answered to", (await ask("GET", "info", { headers: { Host: "nope.example" } })).status === 421); await stop();
     await run(data, { HITSU_URL: "https://hitsu.example:8443" }); ok("without OIDC too", (await ask("GET", "info", { headers: { Host: "hitsu.example" } })).status === 200 && (await ask("GET", "info", { headers: { Host: "nope.example" } })).status === 421);
   } catch (e) { ok("the test ran to its end", false, String(e.stack)); }
