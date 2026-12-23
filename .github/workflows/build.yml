@@ -51,6 +51,8 @@ jobs:
           npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
           node tools/test-hitsu.cjs target/release/hitsu "$RUNNER_TEMP/pw/node_modules/playwright"
+          cargo build --locked --example link --manifest-path hakobune/core/Cargo.toml
+          node tools/test-desktop.cjs target/release/hitsu hakobune/core/target/debug/examples/link "$RUNNER_TEMP/pw/node_modules/playwright"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

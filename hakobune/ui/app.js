@@ -293,10 +293,10 @@ const Hitsu = (() => {
 const Store = H ? Hitsu : T ? {
   where: () => T.core.invoke("info"),
   load: async () => { const r = await T.core.invoke("load"); return r ? { lib: JSON.parse(r[0]), note: r[1] } : null; },   // note: when an earlier version had to be opened
-  save: lib => T.core.invoke("save", { text: JSON.stringify(lib, null, 1), date: today() }),   // → the name of a version something else had saved meanwhile, or ""
+  save: async lib => { const text = JSON.stringify(lib, null, 1), other = await T.core.invoke("save", { text, date: today() }); Sync.saved(text); return other; },   // → the name of a version something else had saved meanwhile, or ""
   putCover: (name, bytes) => T.core.invoke("put_cover", bytes, { headers: { name } }),
   getCover: name => T.core.invoke("get_cover", { name }),           // → ArrayBuffer
-  delCover: name => T.core.invoke("del_cover", { name }),
+  delCover: name => { Sync.dropped(name); return T.core.invoke("del_cover", { name }); },
   smallCovers: () => T.core.invoke("small_covers"),                   // names that have a small copy on disk
   putSmall: (name, bytes) => T.core.invoke("put_small", bytes, { headers: { name } }),
   exportFile: (name, text) => T.core.invoke("export_file", { name, text }),   // → full path
@@ -341,9 +341,9 @@ const ui = { shelf: ["wish", "loans", "sold"].includes(pref.shelf) ? pref.shelf 
              wallLabel: pref.wallLabel !== false, auto: pref.auto !== false, show: {}, q: "", sel: null, isNew: false, draft: null };
 ui.updates = { on: true, checkedOn: "", latest: "", note: "", said: "", ...(pref.updates || {}) };
 ui.marks = { imdb: true, rt: true, tmdb: true, mine: true, prog: true, ...(pref.marks || {}) };      // what posters and Backlog show
-ui.pickSound = pref.pickSound !== false;
+ui.pickSound = pref.pickSound !== false; ui.welcomed = !!pref.welcomed;
 ui.picked = new Set(); ui.list = "all";
-const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound })); } catch (e) {} };
+const keepUi = () => { try { localStorage.setItem("ma-ui", JSON.stringify({ col: ui.col, view: ui.view, theme: ui.theme, themes: ui.themes, tab: ui.tab, sort: ui.sort, dir: ui.dir, shelf: ui.shelf, money: ui.money, keys: ui.keys, sources: ui.sources, vhs: ui.vhs, hiddenCols: ui.hiddenCols, wallLabel: ui.wallLabel, auto: ui.auto, scan: ui.scan, updates: ui.updates, marks: ui.marks, pickSound: ui.pickSound, welcomed: ui.welcomed })); } catch (e) {} };
 // the open collection's items: the ones owned, the wishlist (items marked wish: true) or the ones sold (sold: true)
 const isWish = i => !!i.wish, isSold = i => !!i.sold, isBorrowed = i => !!i.borrowed, isOwned = i => !i.wish && !i.sold && !i.borrowed, isLent = i => !!i.lentTo && isOwned(i), onLoan = i => isBorrowed(i) || isLent(i);
 const items = () => lib[ui.col].filter(i => ui.shelf === "wish" ? isWish(i) : ui.shelf === "loans" ? onLoan(i) : ui.shelf === "sold" ? isSold(i) : isOwned(i) && inList(i));
@@ -395,7 +395,7 @@ function persist() {
   return queued ||= saving = saving.then(async () => {
     queued = null;
     for (const c of Object.keys(FLOW)) for (const i of lib[c]) if (i.next && !waiting(i, c)) delete i.next;      // started, finished or sold: no longer in line
-    if (unread) { toast("Not saved: the library couldn't be opened, and saving would replace it. " + unread, true); return; }
+    if (unread) { unsaved = true; toast("Not saved: the library couldn't be opened, and saving would replace it. " + unread, true); return; }
     try {
       const other = await Store.save(lib); $("saved").textContent = "Saved"; unsaved = false;
       if (other && H) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept as ${other}.`, true);
@@ -431,6 +431,98 @@ const Others = (() => {
     return saving;
   }
   return { look, start() { if (!H) return; setInterval(look, 30000); document.addEventListener("visibilitychange", look); } };
+})();
+
+/* ---------- the desktop app's connection to a Hitsu server. The library is always saved here first; then, whenever the
+   server can be reached, both sides are brought to the same state: what's new there is combined with what's here
+   (merge.js), and what's here is sent. base is the library both last agreed on, kept in the data folder, so changes made
+   while the server was away, or before the app was closed, are still known as changes. The requests go through the
+   app's own side (core/src/hitsu.rs): this page may only reach a few addresses. ---------- */
+const Sync = (() => {
+  const NEWEST = 2, ask = (what, args = {}) => T.core.invoke("hitsu", { what, with: args });
+  const self = { on: false, url: "", kind: "off", text: "", waiting: 0, last: "" };
+  let base = null, seen = "", gone = new Set(), there = null, text = "", keep = false, clashed = false, running = null, again = false, epoch = 0;
+  const pictures = l => new Set(Merge.TABS.flatMap(c => (Array.isArray(l?.[c]) ? l[c] : []).flatMap(i => i ? picturesOf(i) : [])).filter(n => typeof n === "string"));
+  function say(kind, words = "") { self.kind = kind; self.text = words; self.waiting = self.on && text && (kind === "away" || kind === "problem") ? Merge.differs(base, JSON.parse(text)) : 0; self.draw?.(); }
+  // several at once, in order; stops at the first that fails
+  async function each(names, what, words) {
+    let k = 0, done = 0; const mine = epoch, lane = async () => { while (k < names.length) { const n = names[k++]; const ok = await ask(what, { name: n }); if (mine !== epoch) throw STOPPED; if (ok && what === "send_cover") there?.add(n); if (++done % 5 === 0 || done === names.length) say("busy", `${words} ${done} of ${names.length}`); } };
+    await Promise.all([lane(), lane(), lane()]);
+  }
+  const STOPPED = new Error("stopped");
+  // The library is written here before it counts as agreed on: the other way round, an app closed in between would
+  // take what it hadn't written yet for deleted.
+  async function keepHere() { await persist(); if (unsaved) throw "the library couldn't be saved on this computer"; }
+  async function takeIn(first) {
+    const mine = epoch, r = await ask("library"); if (mine !== epoch) throw STOPPED;
+    if (!r) { base = null; seen = ""; there = null; return; }      // the server was emptied or replaced: it gets everything again
+    const theirs = JSON.parse(r.text); if (theirs.version > NEWEST) throw "the library on Hitsu comes from a newer Hakobune. Update this one first";
+    const here = new Set(await ask("mine")), want = [...pictures(theirs)].filter(n => !here.has(n));
+    if (want.length) await each(want, "fetch_cover", "Getting covers:");      // before the titles, so none shows without its cover
+    if (mine !== epoch) throw STOPPED;
+    // from here to adopt() nothing may wait, or something typed meanwhile would be lost
+    const before = pictures(lib), m = Merge.combine(base, lib, theirs); if (m.clashes.length && !first) keep = clashed = true;
+    adopt(m.lib); base = theirs; seen = r.seen; there = null;
+    await keepHere(); if (mine !== epoch) throw STOPPED; await ask("settle", { text: r.text, seen });
+    if (!first) { const used = new Set([...pictures(lib), ...Trash.held(), ...(ui.draft ? picturesOf(ui.draft) : [])]); for (const n of before) if (!used.has(n)) { T.core.invoke("del_cover", { name: n }).catch(() => {}); dropCopies(n); } }
+  }
+  async function send() {
+    const mine = epoch, body = text, now = JSON.parse(body), used = pictures(now);
+    there ||= new Set(await ask("covers")); const want = [...used].filter(n => !there.has(n));
+    if (want.length) await each(want, "send_cover", "Sending covers:");
+    const r = await ask("save", { text: body, seen, date: today(), keep }); if (mine !== epoch) throw STOPPED;
+    if (r.stale) return false;
+    base = now; seen = r.seen; await ask("settle", { text: body, seen });
+    if (clashed && r.other) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept on Hitsu as ${r.other}.`, true);
+    keep = clashed = false; return true;
+  }
+  async function round(first) {
+    for (let tries = 0; tries < 8; tries++) {
+      if ((await ask("seen") || "") !== seen) await takeIn(first && !tries);
+      if (!text || unsaved) await keepHere();
+      if (base && Merge.same(base, JSON.parse(text))) return tidy();
+      say("busy", "Sending changes"); if (await send()) return tidy();
+    }
+    throw "another device keeps saving at the same moment. It's tried again in a moment";
+  }
+  // covers removed here are removed there too, unless something in the library still shows them
+  async function tidy() {
+    if (!gone.size) return; const used = new Set([...pictures(lib), ...Trash.held()]);
+    for (const n of [...gone]) { if (!used.has(n)) { await ask("drop_cover", { name: n }); there?.delete(n); } if (!Trash.held().includes(n)) gone.delete(n); }
+    await ask("gone", { names: [...gone] });
+  }
+  self.now = first => {
+    if (!self.on || unread) return Promise.resolve(); if (running) { again = true; return running; }
+    const mine = epoch;
+    return running = (async () => {
+      try { do { again = false; await round(first); } while (again && mine === epoch); if (mine === epoch) { self.last = new Date().toISOString(); say("ok"); } }
+      catch (e) { if (mine === epoch) { const t = String(e?.message || e); say(/^Hitsu can't be reached/.test(t) ? "away" : "problem", t); } }
+      finally { running = null; }
+      if (again && mine === epoch && self.kind === "ok") return self.now();
+    })();
+  };
+  self.saved = t => { text = t; if (self.on) { clearTimeout(self.t); self.t = setTimeout(self.now, 400); if (self.kind === "away" || self.kind === "problem") say(self.kind, self.text); } };
+  self.dropped = name => { if (self.on && !gone.has(name)) { gone.add(name); ask("gone", { names: [...gone] }).catch(() => {}); } };
+  self.check = url => ask("check", { url });
+  self.peek = async url => { const r = await ask("library", { url }); return r && { ...r, lib: JSON.parse(r.text) }; };
+  // how: "combine" (same: [[id here, id there]…], pairs that are one and the same copy), "mine" or "theirs". The version that
+  // gives way is kept in Backups here, and on Hitsu as well.
+  self.connect = async (url, how, found, same = []) => {
+    if (running) { epoch++; await running.catch(() => {}); } epoch++;
+    await keepHere(); await ask("keep", { text }); if (found) await ask("keep", { text: found.text, theirs: true });
+    await ask("connect", { url }); base = null; seen = ""; gone = new Set(); there = null; keep = !!found; clashed = false;
+    if (found && how === "mine") { base = found.lib; seen = found.seen; await ask("settle", { text: found.text, seen }); }
+    else if (found && how === "theirs") { base = JSON.parse(text); keep = false; await ask("settle", { text, seen: "" }); }
+    else if (found && same.length) { const to = new Map(same), taken = new Set(Merge.TABS.flatMap(c => lib[c].map(i => i.id))); for (const c of Merge.TABS) for (const i of lib[c]) if (to.has(i.id) && !taken.has(to.get(i.id))) { const id = to.get(i.id); if (ui.sel === i.id) ui.sel = id; i.id = id; } await keepHere(); }
+    self.on = true; self.url = url; say("busy", "Connecting"); await self.now(true);
+  };
+  self.disconnect = async () => { epoch++; self.on = false; self.url = ""; clearTimeout(self.t); await ask("disconnect"); base = null; seen = ""; gone.clear(); there = null; keep = false; say("off"); };
+  self.start = async () => {
+    if (!T) return;
+    try { const s = await ask("state"); if (s) { const b = await ask("base"); base = b ? JSON.parse(b) : null; seen = base ? s.seen || "" : ""; gone = new Set(s.gone || []); self.on = true; self.url = s.url; text = JSON.stringify(lib, null, 1); say("busy", "Connecting"); self.now(); } } catch (e) { say("problem", String(e)); }
+    setInterval(() => document.hidden || self.now(), 30000); for (const on of ["focus", "online"]) addEventListener(on, () => self.now()); document.addEventListener("visibilitychange", () => document.hidden || self.now());
+  };
+  return self;
 })();
 
 /* ---------- covers. In the app the webview reads each cover straight from the covers folder (Tauri's asset
@@ -618,7 +710,7 @@ const Trash = (() => {
     await persist(); render(); toast(back.length === 1 ? `${back[0][1].title || "Item"} is back` : `${back.length} items are back`);
   }
   const said = msg => toast(msg, false, { label: "Undo", run: undo });
-  return { take, undo, said, get full() { return !!last; }, start() { try { const l = JSON.parse(localStorage.getItem("ma-trash") || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
+  return { take, undo, said, held: () => last ? covers(last.items) : [], get full() { return !!last; }, start() { try { const l = JSON.parse(localStorage.getItem("ma-trash") || "[]"); if (Array.isArray(l) && l.length) empty(l); } catch (e) {} } };
 })();
 async function shrink(file, most = 900) {
   const bmp = await createImageBitmap(file);
@@ -1576,6 +1668,8 @@ const Themes = (() => {
     const b = h("span", {}); b.innerHTML = `<svg class="pv" viewBox="0 0 160 100" aria-hidden="true"><use href="#pv-app"/></svg>`;
     for (const [k, v] of Object.entries(Look.preview(cssOf(id)))) b.firstChild.style.setProperty(k, v); return b.firstChild;
   };
+  // the themes that come with Hakobune, for the welcome page
+  self.tiles = then => Look.BUILT.map(({ id }) => { const b = h("button", { type: "button", className: "tile-btn", onclick: () => { self.pick(id); then(); } }, thumb(id), h("span", { className: "menu-t", textContent: titleOf(id) })); b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String((ui.theme || Look.BUILT[0].id) === id)); return h("div", { className: "theme-tile" }, b); });
   self.pick = id => { if (self.draft !== undefined) shut(); ui.theme = id; keepUi(); applyTheme(); };
   let drawn = "";
   self.show = () => {
@@ -1796,14 +1890,162 @@ $("col-toggles").addEventListener("change", e => {
   keepUi(); render(); syncSettings();
 });
 
+/* ---------- connecting to Hitsu: the same few controls in Settings and on the welcome page. An address, then, when both
+   sides have titles, what should happen to them; afterwards how the connection is doing. ---------- */
+const plural = (n, one, many = one + "s") => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const allTitles = l => Merge.TABS.reduce((n, c) => n + (Array.isArray(l?.[c]) ? l[c].length : 0), 0);
+const LinkBox = (() => {
+  const boxes = new Set();
+  // the same title, edition and platform on both sides under different ids: perhaps one copy, perhaps two
+  function doubles(theirs) {
+    const mine = new Set(Merge.TABS.flatMap(c => lib[c].map(i => i.id))), ids = new Set(Merge.TABS.flatMap(c => (theirs[c] || []).map(i => i.id))), out = [];
+    for (const c of Merge.TABS) {
+      const by = new Map(); for (const i of theirs[c] || []) if (i.title && !mine.has(i.id)) { const k = exactKey(c, i); by.set(k, [...(by.get(k) || []), i]); }
+      for (const i of lib[c]) if (i.title && !ids.has(i.id)) { const t = by.get(exactKey(c, i))?.shift(); if (t) out.push({ c, mine: i, theirs: t }); }
+    }
+    return out;
+  }
+  function states() {
+    const { kind, text, waiting } = Sync, wait = waiting ? `, ${plural(waiting, "change")} waiting` : "";
+    return kind === "ok" ? ["Connected", "Everything here is on Hitsu too."] : kind === "busy" ? [text || "Connecting", ""] : kind === "away" ? ["Offline" + wait, `${text}. Changes are kept here and sent when it's back.`] : ["Problem" + wait, text];
+  }
+  function mount(box) {
+    let found = null, url = "", busy = false, how = "combine", note = "", typed = "";
+    const say = (t, bad) => { note = t; const n = box.querySelector(".link-note"); if (n) { n.textContent = t; n.classList.toggle("bad", !!bad); } };
+    async function go(run) { if (busy) return; busy = true; for (const b of box.querySelectorAll("button")) b.disabled = true; try { await run(); } catch (e) { busy = false; draw(); say(String(e?.message || e), true); return; } busy = false; draw(); }
+    const connect = same => go(async () => { say("Connecting…"); await Sync.connect(url, found ? how : "combine", found, same); found = null; });
+    function form() {
+      const input = h("input", { type: "text", inputMode: "url", placeholder: "http://192.168.1.10:8550", ariaLabel: "Address of the Hitsu server", autocomplete: "off", spellcheck: false, value: typed }), b = h("button", { type: "button", className: "btn small primary", textContent: "Connect" });
+      const run = () => go(async () => {
+        typed = input.value; say("Looking for Hitsu…"); const at = await Sync.check(typed), there = await Sync.peek(at.url); url = at.url;
+        const n = there ? allTitles(there.lib) : 0, here = allTitles(lib); found = there;
+        if (n && here) { how = "combine"; note = ""; return; }
+        say("Connecting…"); await Sync.connect(url, there && !here ? "theirs" : there ? "mine" : "combine", there); found = null;
+      });
+      b.addEventListener("click", run); input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); run(); } });
+      return [h("div", { className: "row link-form" }, input, b)];
+    }
+    function choose() {
+      const here = allTitles(lib), there = allTitles(found.lib), pairs = how === "combine" ? doubles(found.lib) : [], same = h("div", { className: "link-same" });
+      const option = (k, title, words) => { const r = h("input", { type: "radio", name: "link-how", value: k, checked: how === k, onchange: () => { how = k; draw(); } }); return h("label", { className: "link-opt" }, r, h("span", {}, h("b", { textContent: title }), h("small", { textContent: words }))); };
+      if (pairs.length) {
+        const all = h("button", { type: "button", className: "link", textContent: "Tick all", onclick: () => { for (const c of same.querySelectorAll("input")) c.checked = true; } });
+        same.append(h("p", { className: "hint" }, `${plural(pairs.length, "title")} ${pairs.length === 1 ? "is" : "are"} on both sides under the same name. Tick what is one and the same copy; the rest stays as two. `, all),
+          h("div", { className: "link-pairs" }, ...pairs.map((p, k) => h("label", { className: "check" }, h("input", { type: "checkbox", dataset: { pair: k } }), h("span", {}, p.mine.title, h("small", { textContent: [COLLECTIONS[p.c].label, COLLECTIONS[p.c].sub(p.mine)].filter(Boolean).join(" · ") }))))));
+      }
+      return [h("p", { className: "hint", textContent: `Both have titles: ${here.toLocaleString()} on this computer, ${there.toLocaleString()} on Hitsu.` }),
+        h("div", { className: "link-opts", role: "radiogroup", ariaLabel: "What happens to the two libraries" },
+          option("combine", "Combine them", "Everything from both. Where a title has different details, this computer's stay."),
+          option("mine", "Use this computer's", `Hitsu's ${plural(there, "title")} ${there === 1 ? "is" : "are"} replaced.`),
+          option("theirs", "Use Hitsu's", `The ${plural(here, "title")} on this computer ${here === 1 ? "is" : "are"} replaced.`)),
+        same, h("p", { className: "hint", textContent: "Whatever you choose, both libraries are first kept in Backups." }),
+        h("div", { className: "row" }, h("button", { type: "button", className: "btn small primary", textContent: "Continue", onclick: () => connect([...same.querySelectorAll("input:checked")].map(c => pairs[c.dataset.pair]).map(p => [p.mine.id, p.theirs.id])) }),
+          h("button", { type: "button", className: "btn small quiet", textContent: "Cancel", onclick: () => { found = null; note = ""; draw(); } }))];
+    }
+    function linked() {
+      const [head, words] = states(), off = h("button", { type: "button", className: "btn small quiet", textContent: "Disconnect" });
+      off.addEventListener("click", () => { if (off.dataset.sure) return go(async () => { await Sync.disconnect(); note = ""; }); off.dataset.sure = "1"; off.textContent = "Disconnect? The library stays here"; });
+      return [h("p", { className: "link-state", dataset: { kind: Sync.kind } }, h("b", { textContent: head }), ` ${Sync.url}`), words && h("p", { className: "hint", textContent: words }), h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Sync now", onclick: () => Sync.now() }), off)];
+    }
+    function draw() {
+      if (busy || box.contains(document.activeElement) && document.activeElement.matches("input[type=text]") && !found && !Sync.on) return;
+      box.replaceChildren(...(Sync.on ? linked() : found ? choose() : form()).filter(Boolean), h("p", { className: "hint link-note", role: "status", textContent: Sync.on ? "" : note }));
+    }
+    for (const b of boxes) if (!b.box.isConnected) boxes.delete(b);
+    boxes.add({ box, state: () => { if (!Sync.on) return draw(); if (!busy) { if (!box.querySelector("[data-sure]")) draw(); } else say(states()[0] + "…"); } }); draw();
+  }
+  let was = "";
+  Sync.draw = () => {
+    const now = JSON.stringify([Sync.on, Sync.kind, Sync.text, Sync.waiting]); if (now === was) return; was = now;
+    $("sync-box").hidden = !Sync.on; if (Sync.on) { const [head, words] = states(); $("sync").textContent = `Hitsu: ${head[0].toLowerCase() + head.slice(1)}`; $("sync").title = [Sync.url, words].filter(Boolean).join("\n"); $("sync-box").dataset.kind = Sync.kind; }
+    for (const b of boxes) b.state();
+  };
+  $("sync").addEventListener("click", () => openSettings("library"));
+  // on Hitsu itself: how other devices get here
+  const others = () => [h("p", { className: "hint" }, "This library is on the Hitsu server at ", h("b", { className: "link-at", textContent: location.origin }), ". Changes made on one device show up on the others within half a minute."),
+    h("ul", { className: "plain" }, h("li", {}, h("b", { textContent: "Phone or tablet: " }), "open that address in its browser, then choose “Add to Home Screen”."), h("li", {}, h("b", { textContent: "Computer: " }), "open it in any browser, or connect the Hakobune app under Settings, Library. The app keeps a full copy and works without the server too."))];
+  return { mount, others };
+})();
+if (T) { $("hitsu-h").textContent = "Sync with Hitsu"; LinkBox.mount($("hitsu-set")); $("hitsu-set").before(h("p", { className: "hint", textContent: "Hitsu is Hakobune's server for the home network. Connected to it, this computer, a phone and other computers share one library, and a full copy stays here." })); }
+else if (H) { $("hitsu-h").textContent = "Other devices"; $("hitsu-set").append(...LinkBox.others()); }
+else { $("hitsu-h").hidden = $("hitsu-set").hidden = true; }
+
+/* ---------- the welcome page: shown once, when there's no library yet, and again from Settings → About. Every step
+   changes the real settings at once, so leaving at any point keeps what was chosen. ---------- */
+const Welcome = (() => {
+  const dlg = $("welcome"), body = $("welcome-body"), behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer"); let at = 0;
+  const p = (...kids) => h("p", {}, ...kids), draw = {};
+  const press = (label, on, run) => { const b = h("button", { type: "button", className: "choice", textContent: label, onclick: () => run(b) }); b.setAttribute("aria-pressed", String(on)); return b; };
+  draw.start = () => {
+    const tabs = h("div", { className: "choices", role: "group", ariaLabel: "What to keep track of" }), cur = h("div", { className: "choices", role: "group", ariaLabel: "Currency" });
+    const fill = () => {
+      tabs.replaceChildren(...Object.keys(COLLECTIONS).map(c => press(COLLECTIONS[c].label, !ui.hiddenCols.includes(c), () => {
+        const left = Object.keys(COLLECTIONS).filter(x => x === c ? ui.hiddenCols.includes(c) : !ui.hiddenCols.includes(x)); if (!left.length) return;      // one tab always stays
+        ui.hiddenCols = Object.keys(COLLECTIONS).filter(x => !left.includes(x)); if (!left.includes(ui.col)) { ui.col = left[0]; Wall.reset(); } keepUi(); render(); fill();
+      })));
+      cur.replaceChildren(...[["EUR", "Euro €"], ["USD", "US dollar $"], ["JPY", "Yen ¥"]].map(([k, t]) => press(t, ui.money.cur === k, () => { $("money-cur").value = k; $("money-cur").dispatchEvent(new Event("change")); fill(); })));
+    };
+    fill();
+    return ["Welcome to Hakobune", p("A catalogue for the games, consoles, films, music, books and graphic novels on your shelves. A few short steps set it up. Everything can be changed later in Settings."),
+      h("h3", { textContent: "What do you collect?" }), tabs, h("h3", { textContent: "Show prices in" }), cur,
+      h("p", { className: "hint", textContent: H ? "The library and its covers stay on this server. Nothing about them is sent anywhere, except the titles you look up." : "The library and its covers stay in one folder on this computer. Nothing about them is sent anywhere, except the titles you look up." })];
+  };
+  draw.look = () => {
+    const box = h("div", { className: "theme-tiles", role: "radiogroup", ariaLabel: "Theme" }), fill = () => box.replaceChildren(...Themes.tiles(fill)); fill();
+    return ["Choose a theme", p("The whole window changes as you click. Themes of your own can be written later, from the theme button at the top right."), box];
+  };
+  draw.sync = () => {
+    if (H) return ["Your other devices", ...LinkBox.others(), h("p", { className: "hint", textContent: "Hitsu has no sign-in of its own yet: keep it on the home network, or behind something that asks for a login." })];
+    const box = h("div", { className: "link-box" }); setTimeout(() => LinkBox.mount(box), 0);
+    return ["Share it with other devices", p("Hitsu is Hakobune's own server, for a NAS or any computer that stays on. Connected to it, a phone and other computers use the same library, and a full copy stays on this one."),
+      p("No server? Leave this empty. Nothing is missing without it, and it can be connected later in Settings."), T ? box : h("p", { className: "hint", textContent: "Connecting works in the desktop app." })];
+  };
+  draw.library = () => {
+    const now = h("p", { className: "welcome-have", role: "status" }), file = h("input", { type: "file", accept: ".csv,text/csv,.zip,.ged,.db", hidden: true, tabIndex: -1 });
+    const count = () => { const l = Object.keys(COLLECTIONS).filter(c => lib[c].length).map(c => `${COLLECTIONS[c].label} ${lib[c].length.toLocaleString()}`); now.textContent = l.length ? "In the library now: " + l.join(" · ") : ""; now.hidden = !l.length; };
+    const card = (title, words, button, run) => { const b = h("button", { type: "button", className: "btn small", textContent: button }); b.addEventListener("click", async () => { b.disabled = true; try { await run(); } finally { b.disabled = false; count(); } }); return h("div", { className: "way" }, h("b", { textContent: title }), h("p", { textContent: words }), b); };
+    const choose = async () => { file.click(); };
+    file.addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (f) { await importOther(f); count(); } }); count();
+    return ["Bring in your collection", p("Already keeping a list somewhere? Its titles can come along. Otherwise go on, and add the first one by hand."), now,
+      h("div", { className: "ways" }, card("PriceCharting", "Download the collection there as a CSV file. Platforms, conditions, what you paid and current values come with it.", "Choose the CSV…", choose),
+        card("Another app or a spreadsheet", "A CSV with at least a Title column, or a GAMEYE backup.", "Choose a file…", choose),
+        card("Another Hakobune", "A zip from “Export everything with covers”.", "Choose the zip…", choose),
+        card("Just looking", "About 100 examples in every tab, to try things out. They can be removed in one go, in Settings.", "Add examples", addExamples)), file];
+  };
+  draw.tour = () => {
+    const card = ([i, title, words]) => h("li", {}, icon(i), h("div", {}, h("b", { textContent: title }), h("p", { textContent: words }))), list = [
+      ["plus", "Add", "Type a title, and its cover and details are looked up. Several at once: scan barcodes with a camera, or paste a list."],
+      ["wall", "Five views", "Wall for browsing covers, Grid and List for finding things, Backlog for what's next, Stats for the numbers."],
+      ["check", "Collection, Wishlist, Loans, Sold", "What you own, what you're after and at which price, what's lent out or borrowed, and what's gone."],
+      ["board", "Backlog", "Line up what to play, watch or read next by dragging. “Pick for me” decides when you can't."],
+      ["stats", "Prices", "Note what you paid. With a PriceCharting import, current values and profit show next to it."],
+      ["gear", "Settings", "Keys for sharper film posters and ratings, barcode services, export, and this page again under About."]];
+    return ["Good to know", h("ul", { className: "tour" }, ...list.map(card)),
+      h("p", { className: "hint", textContent: H ? "A copy of the library is kept every day in the Backups folder on the server." : "A copy of the library is kept every day in the Backups folder, next to the library itself." })];
+  };
+  const STEPS = [["start", "Welcome"], ["look", "Theme"], ["sync", H ? "Devices" : "Sync"], ["library", "Library"], ["tour", "Good to know"]];
+  function show(k, focus = true) {
+    at = Math.max(0, Math.min(STEPS.length - 1, k)); const [title, ...kids] = draw[STEPS[at][0]]();
+    body.replaceChildren(h("h2", { id: "welcome-title", textContent: title }), ...kids.filter(Boolean)); body.dataset.step = STEPS[at][0]; body.scrollTop = 0;
+    $("welcome-steps").replaceChildren(...STEPS.map(([, t], n) => { const b = h("button", { type: "button", onclick: () => show(n) }, h("i", { textContent: n + 1 }), h("span", { textContent: t })); if (n === at) b.setAttribute("aria-current", "step"); b.classList.toggle("done", n < at); return h("li", {}, b); }));
+    const last = at === STEPS.length - 1; $("welcome-back").style.visibility = at ? "" : "hidden"; $("welcome-skip").hidden = last || ui.welcomed; $("welcome-next").textContent = last ? "Open Hakobune" : "Next";
+    if (focus) body.focus({ preventScroll: true });
+  }
+  function close() { if (!dlg.open) return; ui.welcomed = true; keepUi(); dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; Wall.reset(); render(); }
+  function open() { if (settings.open) settings.close(); if (ui.sel || ui.isNew) closePanel(); for (const e of behind()) e.inert = true; dlg.show(); show(0); }
+  $("welcome-next").addEventListener("click", () => at === STEPS.length - 1 ? close() : show(at + 1)); $("welcome-back").addEventListener("click", () => show(at - 1)); $("welcome-skip").addEventListener("click", close);
+  $("welcome-again").addEventListener("click", open);
+  return { open, close, show };
+})();
+
 /* ---------- start ---------- */
 (async () => {
-  applyTheme();
+  let fresh = false; applyTheme();
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
   $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
   $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));
   try {
-    const got = await Store.load(), saved = got?.lib;
+    const got = await Store.load(), saved = got?.lib; fresh = !saved && !ui.welcomed;
     if (saved) {
       lib = { ...lib, ...saved, version: saved.version || 1 };
       for (const c of Object.keys(COLLECTIONS)) lib[c] = Array.isArray(lib[c]) ? lib[c].filter(i => i && typeof i === "object" && i.id) : [];
@@ -1818,13 +2060,13 @@ $("col-toggles").addEventListener("change", e => {
     }
   } catch (e) { unread = String(e.message || e); toast("Couldn't open the library, so nothing will be saved until it can be: " + unread, true); }
   try { $("where").textContent = "Saved in " + await Store.where(); } catch (e) {}
-  const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Trash.start(); $("version-t").textContent = version;
+  const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Sync.start().then(Trash.start); $("version-t").textContent = version;
   try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : H ? " on the Hitsu server" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
   Others.start(); PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
-  render();
+  render(); if (fresh) Welcome.open();
 })();
 
 /* ---------- examples: 100 made-up items with generated poster art, to try the Wall and the globe with a full library.

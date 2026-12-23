@@ -13,12 +13,12 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
   const stop = setTimeout(() => server.kill(), 120000);
   await new Promise((res, rej) => { server.stderr.on("data", d => /on http/.test(d) && res()); server.on("exit", c => rej(new Error("hitsu exited " + c))); });
   const b = await chromium.launch(process.argv[4] ? { executablePath: process.argv[4] } : {});
-  const url = `http://127.0.0.1:${port}/`, errors = [];
+  const url = `http://127.0.0.1:${port}/`, errors = [], welcomed = [];
   const open = async () => {
     const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
     p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load/.test(m.text())) errors.push(m.text()); });
     await p.route(/^https:/, r => r.abort());                         // no outside service is asked anything
-    await p.goto(url); await p.waitForTimeout(500); return p;
+    await p.goto(url); await p.waitForTimeout(500); welcomed.push(await p.evaluate(() => { const on = $("welcome").open; Welcome.close(); return on; })); return p;
   };
   try {
     const p = await open(), ev = (f, x) => p.evaluate(f, x);
@@ -51,6 +51,7 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     const onDisk = () => JSON.parse(fs.readFileSync(path.join(data, "library.json"), "utf8"));
     await q.evaluate(async () => { lib.games[0].notes = "from the second browser"; lib.games.push({ id: "b", title: "Rez", added: today() }); await persist(); });
     await ev(async () => { window.mine = lib.games[0]; lib.games[0].rating = 5; await persist(); });
+    ok("only a server without a library shows the welcome page", welcomed.join() === "true,false", welcomed);
     ok("changes from two browsers are combined", onDisk().games.length === 2 && onDisk().games[0].notes === "from the second browser" && onDisk().games[0].rating === 5, onDisk().games);
     ok("this page has them too, on the same title", await ev(() => lib.games.length === 2 && lib.games[0] === mine && mine.notes === "from the second browser" && document.querySelectorAll("#grid > *").length === 2));
     ok("nothing was replaced, so nothing is kept", others().length === 0, others());

@@ -99,6 +99,12 @@ const Merge = (() => {
     for (const x of things(all(base), all(mine), all(theirs), clash)) out[x.at].push(x.it);
     return { lib: out, clashes };
   }
-  return { combine, same, TABS };
+  // how many titles and collections one copy has that differ from the other's: changes waiting to be sent
+  function differs(base, now) {
+    let n = 0;
+    for (const [a, b] of [[all(base || {}), all(now)], [list((base || {}).lists), list(now.lists)]]) for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id), y = b.get(id); if (!x || !y || x.at !== y.at || !same(x.it, y.it)) n++; }
+    return n;
+  }
+  return { combine, differs, same, TABS };
 })();
 if (typeof module === "object") module.exports = Merge;

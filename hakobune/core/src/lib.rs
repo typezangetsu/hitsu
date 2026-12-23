@@ -11,6 +11,7 @@ use std::{
 };
 
 pub mod gamesdb;
+pub mod hitsu;
 pub mod imports;
 
 pub const BACKUPS: &str = "Backups";
@@ -74,7 +75,17 @@ pub fn export_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
 }
 
 pub fn put_cover(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
-    fs::write(cover_path(dir, name)?, bytes).map_err(|e| e.to_string())
+    // whole or not at all: another device may ask for it while it's being written
+    let (path, tmp) = (cover_path(dir, name)?, dir.join("covers").join(format!(".{name}.tmp")));
+    fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, path)).map_err(|e| e.to_string())
+}
+
+/// The names of the full-size covers and photos.
+pub fn covers(dir: &Path) -> Vec<String> {
+    let Ok(files) = fs::read_dir(dir.join("covers")) else {
+        return Vec::new();
+    };
+    files.flatten().filter(|f| f.path().is_file()).filter_map(|f| f.file_name().into_string().ok()).filter(|n| plain_name(n).is_ok()).collect()
 }
 
 pub fn get_cover(dir: &Path, name: &str) -> Result<Vec<u8>, String> {

@@ -209,8 +209,15 @@
     <div class="row batch-foot" id="batch-foot"></div>
   </div>
 </dialog>
-<footer class="status"><span id="count"></span><span class="where" id="where"></span><span class="version" id="version"><span id="version-t"></span> <button type="button" class="link" id="version-new" hidden></button></span></footer>
+<footer class="status"><span id="count"></span><span class="where" id="where"></span><span class="sync" id="sync-box" hidden><button type="button" class="link" id="sync"></button></span><span class="version" id="version"><span id="version-t"></span> <button type="button" class="link" id="version-new" hidden></button></span></footer>
 <datalist id="platforms"></datalist><datalist id="makers"></datalist><datalist id="editions"></datalist>
+<dialog class="welcome" id="welcome" aria-labelledby="welcome-title">
+  <div class="welcome-in">
+    <header class="welcome-head"><img src="mark.png" alt="" width="48" height="48"><ol class="steps" id="welcome-steps"></ol></header>
+    <section class="welcome-body" id="welcome-body" tabindex="-1"></section>
+    <footer class="welcome-foot"><button type="button" class="btn" id="welcome-back">Back</button><span class="grow"></span><button type="button" class="btn quiet" id="welcome-skip">Skip setup</button><button type="button" class="btn primary" id="welcome-next">Next</button></footer>
+  </div>
+</dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog class="scan pick-dlg" id="pick" aria-labelledby="pick-title">
   <div class="scan-card">
@@ -252,6 +259,8 @@
         </fieldset>
       </section>
       <section role="tabpanel" id="sp-library" aria-labelledby="st-library" hidden>
+        <h3 id="hitsu-h"></h3>
+        <div class="link-box" id="hitsu-set"></div>
         <h3>Tabs</h3>
         <p class="hint">Hiding a tab keeps what is in it.</p>
         <div class="opts" id="col-toggles"></div>
@@ -324,6 +333,7 @@
       <section role="tabpanel" id="sp-about" aria-labelledby="st-about" hidden>
         <div class="about"><img id="about-mark" src="mark.png" alt="" width="64" height="64"><div><h3>Hakobune</h3><p class="about-name"><svg class="kanji" viewBox="0 0 2000 1000" role="img" aria-label="箱舟"><path d="M570 587H837V689H570ZM570 528V429H837V528ZM570 748H837V852H570ZM497 361V959H570V915H837V953H913V361ZM185 36C153 137 99 237 36 302C54 312 86 333 100 344C133 306 165 256 194 201H234C255 241 274 289 284 324H235V438H60V508H220C176 615 101 732 33 795C51 809 71 835 82 853C134 797 190 712 235 626V960H307V624C349 669 398 724 420 754L468 695C444 670 348 580 307 546V508H466V438H307V329L354 310C346 281 329 239 310 201H488V137H225C237 109 248 81 257 53ZM578 36C549 135 496 231 430 293C449 303 480 324 494 336C528 300 561 254 589 202H649C682 246 716 300 729 337L794 309C781 280 756 239 728 202H948V137H620C632 110 642 82 651 53Z"/><path transform="translate(1000)" d="M455 584V890H530V584ZM383 303C449 347 524 414 558 461L613 415C577 368 500 304 435 262ZM458 37C449 72 432 120 416 158H205V453V481H53V551H202C192 676 156 810 35 912C52 922 80 948 91 963C224 853 266 693 277 551H740V865C740 882 735 888 717 888C700 889 643 889 583 887C593 907 604 940 607 960C690 960 744 959 775 947C806 934 817 912 817 866V551H950V481H817V158H493C511 125 531 86 548 48ZM280 228H740V481H280V454Z"/></svg> <span>Japanese for “ark”, written “box boat”.</span></p></div></div>
         <p class="hint" id="about"></p>
+        <div class="row"><button type="button" class="btn small" id="welcome-again">Open the welcome page</button></div>
         <h4>New versions</h4>
         <div class="opts"><label class="check"><input type="checkbox" id="updates-on"> Tell me when there's a new version</label></div>
         <p class="hint">Once a day Hakobune reads the newest version number from zangetsu.space. Nothing about you or your library is sent, and nothing installs by itself.</p>

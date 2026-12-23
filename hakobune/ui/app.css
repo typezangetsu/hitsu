@@ -1028,3 +1028,40 @@ body.view-wall.panel-open main { padding-right: 0; }
 :root:root:root:root:not([data-theme="vhs"]) .bar.below .tabs { flex: 1 0 100%; margin-bottom: .25rem; } :root:not([data-theme="vhs"]) .bar.below .shelf { margin-left: 0; }
 
 #panel-scores { padding: 0 1.25rem .5rem; } #panel-scores[hidden] { display: none; }
+
+/* ---- the connection to Hitsu: Settings, Library, and the welcome page ---- */
+.link-box { display: grid; gap: .625rem; } .link-box .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.link-form input { flex: 1 1 12rem; min-width: 0; height: 1.75rem; padding: 0 .5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: .8125rem; }
+.link-note:empty { display: none; } .link-note.bad { color: var(--danger) !important; }
+.link-state { margin: 0; font-size: .8125rem; color: var(--ink2); overflow-wrap: anywhere; } .link-state b { color: var(--ink); font-weight: 600; }
+:is(.link-state b, #sync)::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .4375rem; border-radius: 50%; background: var(--dot, #2f9e55); }
+:is(.link-state, .sync)[data-kind="busy"] { --dot: var(--accent); } :is(.link-state, .sync)[data-kind="away"] { --dot: #d08a1c; } :is(.link-state, .sync)[data-kind="problem"] { --dot: var(--danger); }
+.status .sync { flex: none; white-space: nowrap; } .status .sync .link { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-decoration: none; } @media (hover: hover) { .status .sync .link:hover { color: var(--ink); } }
+.link-opts { display: grid; gap: .5rem; } .link-opt { display: flex; gap: .625rem; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font-size: .8125rem; } .link-opt:has(:checked) { border-color: var(--accent); background: var(--fill); }
+.link-opt input { appearance: none; -webkit-appearance: none; flex: none; width: .875rem; height: .875rem; margin: .1875rem 0 0; border: 1px solid var(--ink2); border-radius: 50%; background: none; box-shadow: none; } .link-opt input:checked { border: .25rem solid var(--accent); } .link-opt small, .link-pairs small { display: block; font-size: .8125rem; color: var(--ink2); }
+.link-same { display: grid; gap: .5rem; } .link-same:empty { display: none; } .link-pairs { display: grid; gap: .375rem; max-height: 12rem; overflow: auto; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: var(--radius); } .link-pairs .check { align-items: flex-start; }
+.plain { margin: 0; padding: 0 0 0 1.125rem; display: grid; gap: .375rem; font-size: .8125rem; line-height: 1.45; color: var(--ink2); } .plain b, .link-at { color: var(--ink); font-weight: 600; } .link-at { user-select: all; overflow-wrap: anywhere; }
+
+/* ---- the welcome page: the whole window, steps along the top ---- */
+.welcome { position: fixed; z-index: 40; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--ink); }
+.welcome[open] ~ .toast { z-index: 41; bottom: 5rem; }
+.welcome-in { height: 100%; width: min(56rem, 100%); margin: 0 auto; padding: 0 1.5rem; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.welcome-head { display: flex; align-items: center; gap: 1.5rem; padding: 1.5rem 0 1.25rem; border-bottom: 1px solid var(--line); } .welcome-head img { flex: none; image-rendering: pixelated; } :root:not([data-theme="vhs"]) .welcome-head img { content: url("mark-bars.png"); }
+.steps { flex: 1; min-width: 0; display: flex; gap: .5rem; margin: 0; padding: 0; list-style: none; } .steps li { flex: 1; min-width: 0; }
+.steps button { width: 100%; display: flex; align-items: center; gap: .5rem; padding: .5rem 0; border: 0; border-top: 2px solid var(--line); background: none; color: var(--ink2); font-size: .8125rem; text-align: left; cursor: pointer; } .steps i { font-style: normal; font-variant-numeric: tabular-nums; }
+.steps span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .steps .done { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); } .steps [aria-current] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.welcome-body { overflow: auto; padding: 2rem .25rem; display: grid; gap: 1rem; align-content: start; outline: none; } .welcome-body > * { min-width: 0; }
+.welcome-body h2 { margin: 0; font-size: 1.75rem; line-height: 1.2; font-weight: 600; letter-spacing: -.015em; } .welcome-body h3 { margin: .75rem 0 -.25rem; font-size: .875rem; font-weight: 600; }
+.welcome-body p { margin: 0; max-width: 40rem; font-size: .9375rem; line-height: 1.5; color: var(--ink2); } .welcome-body .hint { font-size: .8125rem; } .welcome-body .plain { font-size: .9375rem; }
+.welcome-foot { display: flex; align-items: center; gap: .5rem; padding: 1rem 0; border-top: 1px solid var(--line); } .welcome-foot .grow { flex: 1; }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; } .choice { min-height: 2.25rem; padding: 0 .875rem; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--ink2); font-size: .875rem; cursor: pointer; } .choice[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; } .way { display: grid; grid-template-rows: auto 1fr auto; justify-items: start; gap: .375rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: .9375rem; } .way b, .tour b { font-weight: 600; } .way p, .tour p { font-size: .8125rem; } .way .btn { margin-top: .5rem; }
+.welcome-body .welcome-have { color: var(--ink); font-weight: 600; font-size: .875rem; }
+.tour { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 2rem; } .tour li { display: flex; gap: .75rem; font-size: .9375rem; } .tour .i { width: 1.25rem; height: 1.25rem; margin-top: .125rem; color: var(--accent); } .tour p { margin-top: .125rem; }
+:root:not([data-theme="vhs"]) .welcome-body h2 { justify-self: start; font-family: var(--head); font-variation-settings: "BLED" 0, "SCAN" 0; font-weight: 400; letter-spacing: .02em; text-transform: uppercase; color: transparent; background: var(--iris) 0 0 / 24em 100%; -webkit-background-clip: text; background-clip: text; }
+:root:not([data-theme="vhs"]) :is(.steps button, .welcome-body h3) { font-family: var(--caps); font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
+:root[data-theme="vhs"] .welcome { background: var(--face); } :root[data-theme="vhs"] :is(.way, .choice, .link-form input, .link-pairs, .link-opt) { border: 0; border-radius: 0; background: var(--face); box-shadow: var(--out); color: var(--ink); } :root[data-theme="vhs"] :is(.choice[aria-pressed="true"], .link-form input, .link-pairs) { box-shadow: var(--in); } :root[data-theme="vhs"] .link-form input { background: #fff; }
+@media (max-width: 45rem) {
+  .welcome-in { padding: 0 1rem; } .welcome-head { gap: .75rem; padding: .75rem 0; } .welcome-head img { width: 32px; height: 32px; } .steps button:not([aria-current]) span { display: none; } .steps li:has([aria-current]) { flex: 3; }
+  .welcome-body { padding: 1.25rem 0; } .welcome-body h2 { font-size: 1.375rem; } .ways, .tour { grid-template-columns: minmax(0, 1fr); } .tour { gap: 1rem; } .welcome-body .theme-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

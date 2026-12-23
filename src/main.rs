@@ -259,6 +259,7 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
             Err(e) => Answer::text(500, e),
         },
         (Method::Put, ["library"]) => save_library(hitsu, request),
+        (Method::Get, ["covers"]) => Answer::json(json!(core::covers(dir))),
         (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
         (Method::Put, ["covers", "small", name]) => match body(request, MAX_FILE) {

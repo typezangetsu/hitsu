@@ -9,7 +9,7 @@ The rules for versions are at the top of [CHANGELOG.md](CHANGELOG.md).
 | `src/main.rs` | The server (Rust): the API, the interface it serves, which names it answers to |
 | `hakobune/core/`, `hakobune/ui/` | A copy of Hakobune's shared core and interface, pinned to one version (`hakobune/SOURCE`) |
 | `docs/api.md` | The HTTP API |
-| `tools/` | `sync-hakobune.sh` refreshes the copy; `test-hitsu.cjs` checks the server in headless Chromium |
+| `tools/` | `sync-hakobune.sh` refreshes the copy; `test-hitsu.cjs` checks the server in headless Chromium, `test-desktop.cjs` two desktop apps connected to it |
 | `Dockerfile`, `compose.yaml` | The Docker image and an example to run it |
 | `packaging/art/` | The logo |
 | `.github/workflows/build.yml` | Builds and tests for all three systems and Docker on every push to `main` and on pull requests |

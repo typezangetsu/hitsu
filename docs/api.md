@@ -36,6 +36,7 @@ name, so covers can be cached for good.
 
 | Request | Answer |
 |---|---|
+| `GET /api/v1/covers` | The names of all covers and photos: `["…"]`. |
 | `GET /api/v1/covers/<name>` | The picture. |
 | `PUT /api/v1/covers/<name>` | Body: the picture's bytes (up to 40 MB). `204`. |
 | `DELETE /api/v1/covers/<name>` | Removes the picture and its small copy. `204`. |

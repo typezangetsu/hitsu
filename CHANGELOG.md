@@ -7,10 +7,13 @@ up for something new or changed, the last for fixes and packaging.
 ## Unreleased
 
 ### Added
+- The Hakobune desktop app can connect (Settings, Library), from the version that comes with this one: it keeps a full
+  copy and sends its changes when the server can be reached.
+- A welcome page on a server without a library: theme, bringing in a collection, and how other devices get here.
 - Changes from two devices are combined, title by title and field by field, instead of one save replacing the other.
   When both changed the same thing, the later one stays and the other version is kept in Backups.
 - An open page shows changes from other devices within half a minute.
-- API: `GET /api/v1/library/seen`, and a save made from an outdated copy is answered with `409` and the current library.
+- API: `GET /api/v1/library/seen`, `GET /api/v1/covers`, and a save made from an outdated copy is answered with `409` and the current library.
 
 ### Changed
 - A page that was open since before this version can't save over newer changes any more: it asks to be reloaded.
