@@ -46,16 +46,63 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     const img = await ev(async () => { ui.view = "grid"; render(); await new Promise(r => setTimeout(r, 600)); const i = [...document.querySelectorAll("img")].find(x => x.src.includes("/api/v1/covers/")); return i ? [i.src, i.naturalWidth] : null; });
     ok("the cover is shown from the server", !!img && img[1] > 0, img);
 
-    // a second browser saves in between: the first one's next save keeps that version in Backups and says so
-    const q = await open();
-    await q.evaluate(async () => { lib.games[0].notes = "from the second browser"; await persist(); });
-    await ev(async () => { lib.games[0].rating = 5; await persist(); });
-    const kept = fs.readdirSync(path.join(data, "Backups")).filter(f => f.startsWith("library-other-"));
-    ok("the other browser's version is kept in Backups", kept.length === 1 && JSON.parse(fs.readFileSync(path.join(data, "Backups", kept[0]), "utf8")).games[0].notes === "from the second browser", kept);
-    ok("the page says another version was kept", /kept as Backups\/library-other-/.test(await ev(() => $("toast").textContent)), await ev(() => $("toast").textContent));
-    // and its own saves after that keep nothing extra
+    // a second browser saves in between: both sets of changes stay, and there's nothing to keep in Backups
+    const q = await open(), others = () => { try { return fs.readdirSync(path.join(data, "Backups")).filter(f => f.startsWith("library-other-")); } catch (e) { return []; } };
+    const onDisk = () => JSON.parse(fs.readFileSync(path.join(data, "library.json"), "utf8"));
+    await q.evaluate(async () => { lib.games[0].notes = "from the second browser"; lib.games.push({ id: "b", title: "Rez", added: today() }); await persist(); });
+    await ev(async () => { window.mine = lib.games[0]; lib.games[0].rating = 5; await persist(); });
+    ok("changes from two browsers are combined", onDisk().games.length === 2 && onDisk().games[0].notes === "from the second browser" && onDisk().games[0].rating === 5, onDisk().games);
+    ok("this page has them too, on the same title", await ev(() => lib.games.length === 2 && lib.games[0] === mine && mine.notes === "from the second browser" && document.querySelectorAll("#grid > *").length === 2));
+    ok("nothing was replaced, so nothing is kept", others().length === 0, others());
+
+    // the other browser hears of it by itself, without touching a panel someone is typing in
+    await q.evaluate(() => { ui.view = "grid"; openPanel("a"); $("form").elements.notes.focus(); });
+    await q.evaluate(() => Others.look()); 
+    ok("the other browser takes in the change", await q.evaluate(() => lib.games[0].rating === 5));
+    ok("a panel in use isn't redrawn", await q.evaluate(() => document.activeElement === $("form").elements.notes));
+    await q.evaluate(() => { window.field = $("form").elements.notes; document.activeElement.blur(); }); await q.waitForTimeout(900);
+    ok("and is redrawn once it's left", await q.evaluate(() => $("form").elements.notes !== field && $("form").elements.notes.value === "from the second browser"));
+    ok("a look with nothing new changes nothing", await q.evaluate(async () => { const was = JSON.stringify(lib); await Others.look(); return JSON.stringify(lib) === was; }));
+
+    // both change the same field: the later one stays, the other is kept and the page says so
+    await q.evaluate(async () => { lib.games[0].rating = 2; await persist(); });
     await ev(async () => { lib.games[0].rating = 4; await persist(); });
-    ok("a save after that keeps nothing extra", fs.readdirSync(path.join(data, "Backups")).filter(f => f.startsWith("library-other-")).length === 1);
+    ok("the same field on both: the later one stays", onDisk().games[0].rating === 4, onDisk().games[0]);
+    ok("the replaced version is kept in Backups", others().length === 1 && JSON.parse(fs.readFileSync(path.join(data, "Backups", others()[0]), "utf8")).games[0].rating === 2, others());
+    ok("the page says so", /also been changed on another device.*Backups\/library-other-/.test(await ev(() => $("toast").textContent)), await ev(() => $("toast").textContent));
+    await ev(async () => { lib.games[0].hours = 9; await persist(); });
+    ok("a save after that keeps nothing extra", others().length === 1, others());
+
+    // deleted in one browser while its panel is open in the other
+    await q.evaluate(async () => { await Others.look(); openPanel("b"); });
+    await ev(async () => { Trash.take("games", [lib.games.find(i => i.id === "b")]); await persist(); });
+    await q.evaluate(() => Others.look());
+    ok("a title deleted elsewhere closes its panel", await q.evaluate(() => lib.games.length === 1 && !ui.sel && !$("panel").classList.contains("open")));
+    // edited there and deleted here: it stays, and Undo doesn't add it twice
+    await ev(() => Trash.undo()); await q.evaluate(() => Others.look());
+    await q.evaluate(async () => { lib.games.find(i => i.id === "b").rating = 3; await persist(); });
+    await ev(async () => { Trash.take("games", [lib.games.find(i => i.id === "b")]); await persist(); });
+    ok("deleted here but edited there: it stays", onDisk().games.find(i => i.id === "b")?.rating === 3, onDisk().games);
+    await ev(() => Trash.undo());
+    ok("Undo doesn't add it twice", onDisk().games.filter(i => i.id === "b").length === 1, onDisk().games);
+
+    // typed while a save is on its way: that stays too
+    await q.evaluate(async () => { await Others.look(); lib.games[0].developer = "Team Ico"; await persist(); });
+    await ev(async () => { lib.games[0].genre = "Adventure"; const p = persist(); await new Promise(r => setTimeout(r, 2)); lib.games[0].year = 2001; await p; await persist(); });
+    ok("a change made during a save stays", (g => g.developer === "Team Ico" && g.genre === "Adventure" && g.year === 2001)(onDisk().games[0]), onDisk().games[0]);
+
+    // the server is away: the change waits, and goes out by itself when it's back
+    await p.route("**/api/v1/**", r => r.abort()); await ev(async () => { lib.games[0].region = "PAL"; await persist(); });
+    ok("a save that can't get through is waiting", await ev(() => unsaved) && !onDisk().games[0].region);
+    await p.unroute("**/api/v1/**"); await ev(async () => { await Others.look(); await saving; });
+    ok("and goes out when the server is back", onDisk().games[0].region === "PAL" && await ev(() => !unsaved), onDisk().games[0]);
+
+    // the API: a page from before 0.2.0 is told in a sentence, and nothing is lost
+    const put = (headers, body) => fetch(url + "api/v1/library", { method: "PUT", body, headers: { "X-Hitsu": "1", ...headers } }), before = fs.readFileSync(path.join(data, "library.json"), "utf8");
+    const old = await put({ "X-Hitsu-Seen": "0000000000000001" }, '{"games":[]}'), none = await put({}, '{"games":[]}'), fresh = await put({ "X-Hitsu-Merge": "1" }, '{"games":[]}');
+    ok("an outdated save is refused", old.status === 409 && none.status === 409 && /Reload the page/.test(await old.text()), [old.status, none.status]);
+    ok("with the library as it is now, for a page that combines", fresh.status === 409 && (await fresh.json()).text === before);
+    ok("a refused save changes nothing", fs.readFileSync(path.join(data, "library.json"), "utf8") === before);
 
     // a removed cover leaves the server
     await ev(async () => { const i = lib.games[0], old = i.cover; delete i.cover; await Store.delCover(old); await persist(); });

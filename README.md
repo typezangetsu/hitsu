@@ -20,7 +20,7 @@ browser on your network. For Docker, Windows, macOS and Linux.
 - The whole Hakobune interface in a browser: look-ups, barcodes, all views, stats and themes
 - The same data folder as the desktop app (`library.json`, `covers/`, `Backups/`): copy the folder to move a library either way
 - One program with the interface built in, or a Docker image of about 20 MB that runs as user 1000
-- When two browsers save over each other, the replaced version is kept in `Backups`
+- Changes from two devices are combined; when both changed the same thing, the replaced version is kept in `Backups`
 - Everything goes through a small [HTTP API](docs/api.md)
 
 Coming: the desktop app connecting to Hitsu, then accounts and shared libraries.
@@ -98,8 +98,7 @@ hitsu.example.com {
 
 - Exports download in the browser instead of going to an Exports folder.
 - Settings that belong to the interface (theme, currency, API keys) are kept per browser.
-- When two browsers save in between each other, the version that would be replaced is kept in `Backups` and the page
-  says so, as the desktop app does with two windows. Merging changes from both sides comes next.
+- Changes from other devices show up within half a minute, not at once.
 
 ## Contributing
 

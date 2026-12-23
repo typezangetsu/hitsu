@@ -4,6 +4,17 @@ Hitsu, the self-hosted server for Hakobune. Its own version numbers, `0.x.y` lik
 Hakobune version it serves. `0.x.y` through pre-alpha and beta, `1.0.0` when it's ready for everyone: the middle number goes
 up for something new or changed, the last for fixes and packaging.
 
+## Unreleased
+
+### Added
+- Changes from two devices are combined, title by title and field by field, instead of one save replacing the other.
+  When both changed the same thing, the later one stays and the other version is kept in Backups.
+- An open page shows changes from other devices within half a minute.
+- API: `GET /api/v1/library/seen`, and a save made from an outdated copy is answered with `409` and the current library.
+
+### Changed
+- A page that was open since before this version can't save over newer changes any more: it asks to be reloaded.
+
 ## 0.1.1 pre-alpha (2026-12-22)
 
 Serves Hakobune 0.16.1. Please update: it closes a security hole.

@@ -236,22 +236,41 @@ const CHECK_TEXT = { platform: "Platform unknown: the import couldn't tell which
 // Hitsu's version, from the meta tag it adds; the Hakobune version it carries is in meta "hakobune"), or this browser's
 // storage (development preview). Hitsu has its own repository.
 const T = window.__TAURI__, H = !T && document.querySelector('meta[name="hitsu"]')?.content || "";
-// Hitsu's API, next to the page. Changes carry X-Hitsu, which another site's page can't send. seen: the fingerprint of
-// the library as last read or saved here, so the server can tell when someone else saved in between.
+// Hitsu's API, next to the page. Changes carry X-Hitsu, which another site's page can't send. base and seen: the library
+// as last read or saved here, and its fingerprint. When someone else saved in between, Hitsu refuses the save and sends
+// what it has; both sets of changes are then combined (merge.js) and saved together.
 const Hitsu = (() => {
-  let seen = "";
+  let seen = "", base = null;
   async function ask(path, { method = "GET", body, headers = {}, as = "json" } = {}) {
     const r = await fetch("api/v1/" + path, { method, body, cache: path === "library" ? "no-store" : "default", headers: method === "GET" ? headers : { "X-Hitsu": "1", ...headers } });
     if (r.status === 204) return null;
+    if (r.status === 409 && as === "save") return { stale: await r.json() };
     // a plain sentence, as the desktop app's errors are
     if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`;
-    return as === "json" ? r.json() : as === "text" ? r.text() : r.arrayBuffer();
+    return as === "json" || as === "save" ? r.json() : as === "text" ? r.text() : r.arrayBuffer();
   }
   const file = name => encodeURIComponent(name);
+  // nothing may wait between reading the library here and changing it, or something typed meanwhile would be lost
+  function takeIn(r) { const theirs = JSON.parse(r.text), m = Merge.combine(base, lib, theirs); adopt(m.lib); base = theirs; seen = r.seen; return m.clashes.length > 0; }
   return {
     where: async () => { const i = await ask("info"); return `Hitsu ${i.version} (${location.host}), in ${i.data}`; },
-    load: async () => { const r = await ask("library"); if (!r) return null; seen = r.seen; return { lib: JSON.parse(r.text), note: r.note }; },
-    save: async lib => { const r = await ask("library", { method: "PUT", body: JSON.stringify(lib, null, 1), headers: { "Content-Type": "application/json", "X-Hitsu-Seen": seen, "X-Hitsu-Date": today() } }); seen = r.seen; return r.other; },
+    load: async () => { const r = await ask("library"); if (!r) return null; seen = r.seen; base = JSON.parse(r.text); return { lib: JSON.parse(r.text), note: r.note }; },
+    // → the name a replaced version is kept under when both sides had changed the same thing, or ""
+    save: async () => {
+      let clashed = false;
+      for (let tries = 0; tries < 6; tries++) {
+        const body = JSON.stringify(lib, null, 1);
+        const r = await ask("library", { method: "PUT", body, as: "save", headers: { "Content-Type": "application/json", "X-Hitsu-Seen": seen, "X-Hitsu-Date": today(), "X-Hitsu-Merge": "1", ...(clashed ? { "X-Hitsu-Keep": "1" } : {}) } });
+        if (!r.stale) { seen = r.seen; base = JSON.parse(body); return r.other; }
+        if (takeIn(r.stale)) clashed = true;
+      }
+      throw "another device keeps saving at the same moment. Your changes are still here and go out with the next save";
+    },
+    // what other devices saved since; true when something was new
+    pull: async () => {
+      const now = await ask("library/seen"); if (!now || now.seen === seen) return false;
+      const r = await ask("library"); if (!r) return false; takeIn(r); return true;
+    },
     putCover: (name, bytes) => ask("covers/" + file(name), { method: "PUT", body: bytes }),
     getCover: name => ask("covers/" + file(name), { as: "bytes" }),
     delCover: name => ask("covers/" + file(name), { method: "DELETE" }),
@@ -370,7 +389,7 @@ function toast(msg, err, act) {                   // act: { label, run }, a butt
 
 const picturesOf = i => [i.cover, ...(Array.isArray(i.photos) ? i.photos : [])].filter(Boolean);      // every file an item has in covers/
 
-let saving = Promise.resolve(), queued = null, unread = "";      // unread: why the library couldn't be opened; nothing is saved over it then
+let saving = Promise.resolve(), queued = null, unread = "", unsaved = false;      // unread: why the library couldn't be opened; nothing is saved over it then
 function persist() {
   // one save at a time; whatever changes while one runs goes out together in the next, so the newest state ends up on disk
   return queued ||= saving = saving.then(async () => {
@@ -378,11 +397,41 @@ function persist() {
     for (const c of Object.keys(FLOW)) for (const i of lib[c]) if (i.next && !waiting(i, c)) delete i.next;      // started, finished or sold: no longer in line
     if (unread) { toast("Not saved: the library couldn't be opened, and saving would replace it. " + unread, true); return; }
     try {
-      const other = await Store.save(lib); $("saved").textContent = "Saved";
-      if (other) toast(`The library was also changed outside this window, by a second window or a synced folder. This window's version is saved; the other one is kept as ${other} in the data folder.`, true);
-    } catch (e) { toast("Couldn't save: " + e, true); }
+      const other = await Store.save(lib); $("saved").textContent = "Saved"; unsaved = false;
+      if (other && H) toast(`Something you changed had also been changed on another device. Yours is saved; the version it replaced is kept as ${other}.`, true);
+      else if (other) toast(`The library was also changed outside this window, by a second window or a synced folder. This window's version is saved; the other one is kept as ${other} in the data folder.`, true);
+    } catch (e) { unsaved = true; toast("Couldn't save: " + e, true); }
   });
 }
+// A combined library takes the place of the open one. Titles keep the objects they have, so an open panel, a running
+// look-up and Undo go on working on the right one.
+function adopt(next) {
+  const open = ui.sel, was = open && JSON.stringify(current()), tab = ui.col, have = new Map(Object.keys(COLLECTIONS).flatMap(c => lib[c].map(i => [i.id, i])));
+  const into = (old, now) => { if (!old) return now; for (const k of Object.keys(old)) if (!(k in now)) delete old[k]; return Object.assign(old, now); };
+  const lists = new Map(lib.lists.map(l => [l.id, l]));
+  for (const [k, v] of Object.entries(next)) lib[k] = k === "lists" ? v.map(l => into(lists.get(l.id), l)) : COLLECTIONS[k] ? v.map(i => into(have.get(i.id), i)) : v;
+  for (const c of Object.keys(FLOW)) renumber(queue(c));
+  if (ui.list !== "all" && !lib.lists.some(l => l.id === ui.list)) ui.list = "all";
+  if (open && ui.sel === open && ui.col === tab) { const i = current(); if (!i) closePanel(); else if (JSON.stringify(i) !== was) freshPanel(open); }
+  render();
+}
+// the open title changed elsewhere: its panel is drawn again, but never under someone's hands
+function freshPanel(id) {
+  clearTimeout(freshPanel.t); if (ui.sel !== id) return;
+  const at = document.activeElement; if (editNow || at && $("panel-body").contains(at) && at.matches("input, textarea, select")) { freshPanel.t = setTimeout(freshPanel, 700, id); return; }
+  const i = current(); if (i) refreshPanel(i);
+}
+// Changes from other devices: asked for every half minute while the page is in view, and when it comes back into view.
+// A save that failed goes out again as soon as the server answers.
+const Others = (() => {
+  let busy = false;
+  function look() {
+    if (!H || unread || busy || document.hidden) return; busy = true;
+    saving = saving.then(async () => { try { await Hitsu.pull(); if (unsaved) persist(); } catch (e) { /* not there now; asked again later */ } finally { busy = false; } });
+    return saving;
+  }
+  return { look, start() { if (!H) return; setInterval(look, 30000); document.addEventListener("visibilitychange", look); } };
+})();
 
 /* ---------- covers. In the app the webview reads each cover straight from the covers folder (Tauri's asset
    protocol): nothing is copied into the page's memory and the webview caches and frees pictures itself. A replaced
@@ -564,7 +613,7 @@ const Trash = (() => {
   }
   async function undo() {
     if (!last) return; const { col, items: back } = last; last = null;
-    for (const [k, i] of back) lib[col].splice(k, 0, i);
+    for (const [k, i] of back) if (!Object.keys(COLLECTIONS).some(c => lib[c].some(x => x.id === i.id))) lib[col].splice(k, 0, i);      // another device's edit may have brought it back already
     if (FLOW[col]) renumber(queue(col)); note([]);
     await persist(); render(); toast(back.length === 1 ? `${back[0][1].title || "Item"} is back` : `${back.length} items are back`);
   }
@@ -1772,7 +1821,7 @@ $("col-toggles").addEventListener("change", e => {
   const number = T ? await T.app.getVersion().catch(() => "") : H ? document.querySelector('meta[name="hakobune"]')?.content || "" : "browser preview", version = number + " " + STAGE; Updates.start(number); if (!unread) Trash.start(); $("version-t").textContent = version;
   try { $("about").textContent = `Version ${version}. Your library and covers live in the data folder${T ? "" : H ? " on the Hitsu server" : " of this browser"}: ${$("where").textContent.replace(/^Saved in /, "")}`; } catch (e) {}
   if (ui.money.ratesOn !== today()) refreshRates().then(ok => ok && render());   // once a day, for the conversions
-  PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
+  Others.start(); PriceUpdates.start(); setTimeout(announceTargets, 1500); setTimeout(Loans.announce, 5000);
   if (ui.hiddenCols.includes(ui.col)) ui.col = Object.keys(COLLECTIONS).find(c => !ui.hiddenCols.includes(c)) || "games";
   if (!COLLECTIONS[ui.col]) ui.col = "games";
   render();

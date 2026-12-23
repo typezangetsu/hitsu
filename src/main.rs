@@ -253,6 +253,11 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
             Ok(Some(l)) => Answer::json(json!({ "text": l.text, "note": l.note, "seen": format!("{:016x}", l.seen) })),
             Err(e) => Answer::text(500, e),
         },
+        (Method::Get, ["library", "seen"]) => match core::library_seen(dir) {
+            Ok(None) => Answer::none(),
+            Ok(Some(seen)) => Answer::json(json!({ "seen": format!("{seen:016x}") })),
+            Err(e) => Answer::text(500, e),
+        },
         (Method::Put, ["library"]) => save_library(hitsu, request),
         (Method::Get, ["covers", "small"]) => Answer::json(json!(core::small_covers(dir))),
         (Method::Get, ["covers", "small", name]) => file(core::small_path(dir, name), name),
@@ -309,12 +314,16 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
     }
 }
 
-/// Saves the library. The page sends what it last read or wrote as X-Hitsu-Seen; when library.json changed since (another
-/// browser, the desktop app on the same folder), that version is kept in Backups and named in the answer, as the
-/// desktop app does.
+/// Saves the library. The page sends the fingerprint of what it last read or wrote as X-Hitsu-Seen. When library.json
+/// changed since (another device, the desktop app on the same folder), nothing is saved: the answer is 409 with the
+/// library as it is now, for the page to combine with its own and send again (X-Hitsu-Merge: 1 says it can; a page from
+/// before 0.2.0 gets a sentence to show). X-Hitsu-Keep: 1 keeps the version this save replaces in Backups, for when both
+/// sides had changed the same thing; the answer names it.
 fn save_library(hitsu: &Hitsu, request: &mut Request) -> Answer {
     let seen = header(request, "X-Hitsu-Seen").and_then(|s| u64::from_str_radix(s.trim(), 16).ok());
     let date = header(request, "X-Hitsu-Date").unwrap_or("").to_string();
+    let merges = header(request, "X-Hitsu-Merge") == Some("1");
+    let keep = header(request, "X-Hitsu-Keep") == Some("1");
     let bytes = match body(request, MAX_LIBRARY) {
         Ok(b) => b,
         Err(a) => return a,
@@ -324,6 +333,20 @@ fn save_library(hitsu: &Hitsu, request: &mut Request) -> Answer {
         _ => return Answer::text(400, "that isn't a library"),
     };
     let _one = hitsu.saving.lock().unwrap_or_else(|p| p.into_inner());
+    match core::library_seen(&hitsu.dir) {
+        Ok(now) if now.is_none() || now == seen => {}
+        Ok(_) if !merges => return Answer::text(409, "The library was changed on another device since this page opened it. Reload the page, then make the change again."),
+        Ok(_) => {
+            return match core::read_library(&hitsu.dir) {
+                Ok(Some(l)) => Answer { status: 409, ..Answer::json(json!({ "text": l.text, "note": l.note, "seen": format!("{:016x}", l.seen) })) },
+                Ok(None) => Answer::text(500, "the library disappeared while it was being saved"),
+                Err(e) => Answer::text(500, e),
+            }
+        }
+        Err(e) => return Answer::text(500, e),
+    }
+    // not telling the core what was seen makes it keep the version it replaces
+    let seen = if keep { None } else { seen };
     match core::write_library(&hitsu.dir, seen, &text, &date) {
         Ok(s) => Answer::json(json!({ "other": s.other, "seen": format!("{:016x}", s.seen) })),
         Err(e) => Answer::text(500, e),

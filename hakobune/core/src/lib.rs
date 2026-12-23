@@ -142,6 +142,15 @@ pub fn read_library(dir: &Path) -> Result<Option<Library>, String> {
     Ok(Some(Library { text: before, note, seen }))
 }
 
+/// The fingerprint of library.json as it is now, without reading what's in it; None when there is no library yet.
+pub fn library_seen(dir: &Path) -> Result<Option<u64>, String> {
+    match fs::read(dir.join("library.json")) {
+        Ok(b) => Ok(Some(fingerprint(&b))),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// read_library for one window, which remembers what it saw.
 pub fn read_library_for(dir: &Path, seen: &Seen) -> Result<Option<(String, String)>, String> {
     let lib = read_library(dir)?;
@@ -439,6 +448,7 @@ mod tests {
         let dir = folder("seen");
         let first = write_library(&dir, None, r#"{"v":1}"#, "").unwrap();
         assert_eq!(read_library(&dir).unwrap().unwrap().seen, first.seen);
+        assert_eq!(library_seen(&dir).unwrap(), Some(first.seen));
         assert_eq!(write_library(&dir, Some(first.seen), r#"{"v":2}"#, "").unwrap().other, "");
         assert_ne!(write_library(&dir, Some(first.seen), r#"{"v":3}"#, "").unwrap().other, "");
         let _ = fs::remove_dir_all(&dir);

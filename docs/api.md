@@ -18,7 +18,13 @@ a new version.
 |---|---|
 | `GET /api/v1/info` | `{"app":"Hitsu","version":"0.1.0","hakobune":"0.15.0","data":"/data"}`: Hitsu's version and the Hakobune version it serves. |
 | `GET /api/v1/library` | `204` when there's no library yet, else `{"text":…,"note":…,"seen":…}`: `text` is library.json as text; `note` is empty, or says why an earlier version was opened (library.json was damaged); `seen` is the library's fingerprint. |
-| `PUT /api/v1/library` | Body: the library as JSON (an object, up to 64 MB). Headers: `X-Hitsu-Seen` (the `seen` you last got), `X-Hitsu-Date` (today, `YYYY-MM-DD`, for the daily backup). Answer: `{"other":…,"seen":…}`; `other` is empty, or names the version someone else had saved since your `seen`, now kept in Backups. |
+| `PUT /api/v1/library` | Body: the library as JSON (an object, up to 64 MB). Headers: `X-Hitsu-Seen` (the `seen` you last got), `X-Hitsu-Date` (today, `YYYY-MM-DD`, for the daily backup), `X-Hitsu-Merge: 1` (you can combine, see below) and `X-Hitsu-Keep: 1` (keep the version this save replaces in Backups). Answer: `{"other":…,"seen":…}`; `other` is empty, or names the kept version. |
+| `GET /api/v1/library/seen` | `{"seen":…}`, or `204` when there's no library yet: a quick way to ask whether anything changed. |
+
+When the library changed since your `seen`, nothing is saved and the answer is `409`: with `X-Hitsu-Merge: 1` it holds
+the library as it is now, in the form `GET /api/v1/library` gives it, else a sentence. Combine it with yours, starting
+from the version both came from, and send the result with the new `seen`. Hakobune's rules are in `ui/merge.js`; send
+`X-Hitsu-Keep: 1` when your version replaces something the other side had changed too.
 
 The library's format is the desktop app's `library.json`: an object with `version` and one list per tab (`games`,
 `consoles`, `movies`, `music`, `books`, `comics`) plus `lists` (your collections).
