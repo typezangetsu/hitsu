@@ -218,6 +218,9 @@
     <footer class="welcome-foot"><button type="button" class="btn" id="welcome-back">Back</button><span class="grow"></span><button type="button" class="btn quiet" id="welcome-skip">Skip setup</button><button type="button" class="btn primary" id="welcome-next">Next</button></footer>
   </div>
 </dialog>
+<dialog class="welcome sign" id="sign" aria-labelledby="sign-title">
+  <form class="sign-in" id="sign-form" novalidate></form>
+</dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog class="scan pick-dlg" id="pick" aria-labelledby="pick-title">
   <div class="scan-card">
@@ -237,6 +240,8 @@
     <div class="settings-main">
       <div class="settings-nav" id="settings-nav" role="tablist" aria-label="Settings" aria-orientation="vertical">
         <button type="button" role="tab" id="st-themes" data-tab="themes" aria-controls="sp-themes">Themes</button>
+        <button type="button" role="tab" id="st-account" data-tab="account" aria-controls="sp-account" hidden>Account</button>
+        <button type="button" role="tab" id="st-people" data-tab="people" aria-controls="sp-people" hidden>People</button>
         <button type="button" role="tab" id="st-library" data-tab="library" aria-controls="sp-library">Library</button>
         <button type="button" role="tab" id="st-prices" data-tab="prices" aria-controls="sp-prices">Prices</button>
         <button type="button" role="tab" id="st-covers" data-tab="covers" aria-controls="sp-covers">Covers and details</button>
@@ -258,6 +263,8 @@
           <label class="check"><input type="checkbox" id="vhs-stamp" data-vhs="stamp"> Camcorder date stamp</label>
         </fieldset>
       </section>
+      <section role="tabpanel" id="sp-account" aria-labelledby="st-account" hidden></section>
+      <section role="tabpanel" id="sp-people" aria-labelledby="st-people" hidden></section>
       <section role="tabpanel" id="sp-library" aria-labelledby="st-library" hidden>
         <h3 id="hitsu-h"></h3>
         <div class="link-box" id="hitsu-set"></div>

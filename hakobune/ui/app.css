@@ -1072,6 +1072,20 @@ body.view-wall.panel-open main { padding-right: 0; }
   .welcome-body { padding: 1.25rem 0; } .welcome-body h2 { font-size: 1.375rem; } .ways, .tour { grid-template-columns: minmax(0, 1fr); } .tour { gap: 1rem; } .welcome-body .theme-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* ---- signing in to Hitsu, and Settings, Account and People ---- */
+.unsigned > * { visibility: hidden; }
+.sign { z-index: 42; overflow: auto; } .sign[open] { display: grid; } .sign[open] ~ .toast { z-index: 43; }
+.sign-in { width: min(22rem, calc(100% - 2rem)); margin: auto; padding: 2rem 0; display: grid; gap: 1rem; } .sign-in img { image-rendering: pixelated; } :root:not([data-theme="vhs"]) .sign-in img { content: url("mark-bars.png"); }
+.sign-in h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; } .sign-in p { margin: 0; font-size: .875rem; line-height: 1.5; color: var(--ink2); } .sign-in .sign-note { color: var(--danger); } .sign-note:empty { display: none; }
+.sign-field { display: grid; gap: .375rem; font-size: .8125rem; color: var(--ink2); } .sign-field input { width: 100%; box-sizing: border-box; height: 2.5rem; padding: 0 .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-size: 1rem; } .sign-field input[readonly] { background: none; color: var(--ink2); }
+.sign-in .btn { height: 2.5rem; justify-content: center; }
+:root:not([data-theme="vhs"]) .sign-in h2 { justify-self: start; font-family: var(--head); font-variation-settings: "BLED" 0, "SCAN" 0; font-weight: 400; letter-spacing: .02em; text-transform: uppercase; color: transparent; background: var(--iris) 0 0 / 24em 100%; -webkit-background-clip: text; background-clip: text; }
+:root[data-theme="vhs"] .sign-field input { border: 0; border-radius: 0; background: #fff; box-shadow: var(--in); font-size: 14px; }
+.me { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: .875rem; } .me p { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--ink2); } .me b { color: var(--ink); font-weight: 600; }
+.rows { margin: 0; padding: 0; list-style: none; } .rows li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem 0; border-top: 1px solid var(--line); font-size: .875rem; } .rows li:last-child { border-bottom: 1px solid var(--line); }
+.rows li > div { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; } @media (max-width: 34rem) { .rows li:has(.btn + .btn) > div { flex-basis: 100%; } } .rows b { display: block; font-weight: 600; } .rows small { font-size: .8125rem; color: var(--ink2); }
+.once { display: grid; gap: .5rem; padding: .75rem; border: 1px solid var(--accent); border-radius: var(--radius); }
+
 /* the globe's entrance after the welcome page: a ring of light from the middle, and three torn lines as it passes */
 .wave { position: absolute; inset: 0; z-index: 1800; overflow: hidden; pointer-events: none; }
 .wave::before { content: ""; position: absolute; left: 50%; top: 50%; width: 100vmin; height: 100vmin; margin: -50vmin 0 0 -50vmin; border-radius: 50%; border: 2px solid var(--accent); box-shadow: 0 0 40px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 0 40px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; animation: wave-ring 1.3s cubic-bezier(.2, .6, .4, 1); }

@@ -242,8 +242,9 @@ const T = window.__TAURI__, H = !T && document.querySelector('meta[name="hitsu"]
 const Hitsu = (() => {
   let seen = "", base = null;
   async function ask(path, { method = "GET", body, headers = {}, as = "json" } = {}) {
-    const r = await fetch("api/v1/" + path, { method, body, cache: path === "library" ? "no-store" : "default", headers: method === "GET" ? headers : { "X-Hitsu": "1", ...headers } });
+    const r = await fetch("api/v1/" + path, { method, body, cache: path === "library" ? "no-store" : "default", headers: { ...(method === "GET" ? {} : { "X-Hitsu": "1" }), ...(Sign.me ? { "X-Hitsu-Person": Sign.me.id } : {}), ...headers } });
     if (r.status === 204) return null;
+    if (r.status === 401 && Sign.me) Sign.again();      // signed out elsewhere, or too long ago
     if (r.status === 409 && as === "save") return { stale: await r.json() };
     // a plain sentence, as the desktop app's errors are
     if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`;
@@ -253,6 +254,7 @@ const Hitsu = (() => {
   // nothing may wait between reading the library here and changing it, or something typed meanwhile would be lost
   function takeIn(r) { const theirs = JSON.parse(r.text), m = Merge.combine(base, lib, theirs); adopt(m.lib); base = theirs; seen = r.seen; return m.clashes.length > 0; }
   return {
+    ask,
     where: async () => { const i = await ask("info"); return `Hitsu ${i.version} (${location.host}), in ${i.data}`; },
     load: async () => { const r = await ask("library"); if (!r) return null; seen = r.seen; base = JSON.parse(r.text); return { lib: JSON.parse(r.text), note: r.note }; },
     // → the name a replaced version is kept under when both sides had changed the same thing, or ""
@@ -1851,11 +1853,11 @@ function syncSettings() {
   $("csv-example").textContent = "Save an example CSV";
   $("csv-folder").hidden = !T;
 }
-const navTabs = [...document.querySelectorAll("#settings-nav [data-tab]")];
+const navAll = [...document.querySelectorAll("#settings-nav [data-tab]")], navTabs = navAll.filter(b => !b.hidden);
 function showTab(k, focus) {
   if (!navTabs.some(b => b.dataset.tab === k)) k = "themes"; if (ui.tab !== k) { ui.tab = k; keepUi(); }
   for (const b of navTabs) { const on = b.dataset.tab === k; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; $("sp-" + b.dataset.tab).hidden = !on; if (on && focus) b.focus(); }
-  $("settings-body").scrollTop = 0;
+  $("settings-body").scrollTop = 0; Account.shown(k);
 }
 function openSettings(tab) { syncSettings(); settings.showModal(); showTab(tab || ui.tab, true); }
 $("settings-nav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(b.dataset.tab); });
@@ -2000,6 +2002,125 @@ if (T) { $("hitsu-h").textContent = "Sync with Hitsu"; LinkBox.mount($("hitsu-se
 else if (H) { $("hitsu-h").textContent = "Other devices"; $("hitsu-set").append(...LinkBox.others()); }
 else { $("hitsu-h").hidden = $("hitsu-set").hidden = true; }
 
+/* ---------- signing in, on Hitsu only: a page over everything until the server knows who this is. The first visitor of a
+   new Hitsu makes the first account; an invite link (#invite=…) leads to choosing a password. The page itself holds
+   nothing secret: the library only comes once the server says yes. ---------- */
+const Sign = (() => {
+  const dlg = $("sign"), form = $("sign-form"), self = { me: null }, behind = () => document.querySelectorAll("body > header, body > main, body > aside, body > footer");
+  const post = async (path, body) => {
+    let r; try { r = await fetch("api/v1/" + path, { method: "POST", headers: { "X-Hitsu": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) }); } catch (e) { throw "Hitsu can't be reached. Try again in a moment."; }
+    if (!r.ok) throw (await r.text()).slice(0, 300) || `Hitsu answered ${r.status}`; return r.status === 204 ? null : r.json();
+  };
+  const field = (label, name, props) => h("label", { className: "sign-field" }, h("span", { textContent: label }), h("input", { name, required: true, spellcheck: false, autocapitalize: "none", ...props }));
+  const user = props => field("Username", "username", { type: "text", autocomplete: "username", maxLength: 40, ...props });
+  const fresh = () => [field("Password", "password", { type: "password", autocomplete: "new-password" }), field("The same password again", "again", { type: "password", autocomplete: "new-password" })];
+  // one page: a title, a line, the fields, a button. run gets the values and signs in.
+  function show(title, words, fields, button, run, after) {
+    const note = h("p", { className: "sign-note", role: "alert" }), b = h("button", { className: "btn primary", textContent: button });
+    form.replaceChildren(h("img", { src: "mark.png", alt: "", width: 64, height: 64 }), h("h2", { id: "sign-title", textContent: title }), ...(words ? [h("p", { textContent: words })] : []), ...fields, note, b);
+    form.onsubmit = async e => {
+      e.preventDefault(); if (b.disabled) return; const v = Object.fromEntries(new FormData(form)), empty = [...form.elements].find(x => x.required && !x.value.trim());
+      if (empty) { empty.focus(); note.textContent = "Fill in every field."; return; }
+      if ("again" in v && v.password.length < 8) { form.elements.password.focus(); note.textContent = "The password needs at least 8 characters."; return; }
+      if ("again" in v && v.password !== v.again) { form.elements.again.focus(); note.textContent = "The two passwords aren't the same."; return; }
+      b.disabled = true; note.textContent = "";
+      try { await run(v); await (after || enter)(); } catch (x) { note.textContent = String(x?.message || x); b.disabled = false; const p = form.elements.password; if (p && button === "Sign in") { p.value = ""; p.focus(); } }
+    };
+    document.querySelectorAll("dialog:modal").forEach(d => d.close()); for (const e of behind()) e.inert = true; if (!dlg.open) dlg.show();
+    [...form.elements].find(x => x.matches("input") && !x.readOnly && !x.value)?.focus();
+  }
+  // everything starts over with the person who signed in: nothing of an earlier one is left in the page
+  function enter() { history.replaceState(null, "", location.pathname); location.reload(); return new Promise(() => {}); }
+  // What this browser remembers (theme, tabs, keys, a list of scans) belongs to one person. Somebody else gets their own.
+  function own(id) {
+    const KEYS = ["ma-ui", "ma-scan", "ma-trash"];
+    try {
+      const was = localStorage.getItem("ma-person"); if (was === id) return false; localStorage.setItem("ma-person", id); if (!was) return false;
+      localStorage.setItem("ma-of-" + was, JSON.stringify(KEYS.map(k => localStorage.getItem(k)))); const mine = JSON.parse(localStorage.getItem("ma-of-" + id) || "[]"); localStorage.removeItem("ma-of-" + id);
+      KEYS.forEach((k, n) => mine[n] ? localStorage.setItem(k, mine[n]) : localStorage.removeItem(k)); return true;
+    } catch (e) { return false; }
+  }
+  const state = async () => { const r = await fetch("api/v1/session", { cache: "no-store" }); if (!r.ok) throw (await r.text()).slice(0, 300); return r.json(); };
+  const signIn = (words, props, after) => show("Sign in", words, [user(props), field("Password", "password", { type: "password", autocomplete: "current-password" })], "Sign in", v => post("session", { name: v.username, password: v.password }), after);
+  self.start = async () => {
+    if (!H) return; document.body.classList.add("unsigned"); addEventListener("hashchange", () => { if (/^#invite=/.test(location.hash)) location.reload(); });
+    const never = new Promise(() => {}), open = () => document.body.classList.remove("unsigned"), code = /^#invite=([\w-]+)/.exec(location.hash)?.[1];
+    let s; for (;;) { try { s = await state(); break; } catch (e) { open(); show("Hitsu isn't answering", String(e?.message || e), [], "Try again", async () => {}); await new Promise(ok => { form.onsubmit = e => { e.preventDefault(); ok(); }; }); } }
+    if (s.first) { show("Make the first account", "It becomes the admin, who can add other people later. A library that is on this server already goes to this account.", [user(), ...fresh()], "Make the account", v => post("session/first", { name: v.username, password: v.password })); open(); return never; }
+    if (code) {
+      try { const who = await post("session/invite", { code }); show(who.new ? `Welcome, ${who.name}` : `Hello, ${who.name}`, who.new ? "Choose a password for your account on this Hitsu." : "Choose a new password. Everything else that is signed in to this account gets signed out.", [user({ value: who.name, readOnly: true }), ...fresh()], who.new ? "Make the account" : "Save the password", v => post("session/invite", { code, password: v.password })); }
+      catch (e) { show("This link doesn't work", String(e?.message || e), [], "Go to Hitsu", async () => {}); }
+      open(); return never;
+    }
+    if (!s.person) { signIn(""); open(); return never; }
+    self.me = s.person; if (own(s.person.id)) { location.reload(); return never; } dlg.close(); for (const e of behind()) e.inert = false; if (!$("panel").classList.contains("open")) $("panel").inert = true; open(); Account.start();
+  };
+  // signed out while the page was open: what was typed stays, and is saved after signing in again
+  self.again = () => {
+    if (dlg.open) return;
+    signIn(unsaved ? "You were signed out. The changes on this page are saved once you're back." : "You were signed out.", { value: self.me.name }, async () => {
+      const s = await state(); if (s.person?.id !== self.me.id) return enter();
+      dlg.close(); for (const e of behind()) e.inert = e === $("panel") ? !e.classList.contains("open") : false; if (unsaved) persist(); Others.look();
+    });
+  };
+  self.out = async () => { await saving.catch(() => {}); await Hitsu.ask("session", { method: "DELETE" }); self.me = null; enter(); };
+  return self;
+})();
+
+/* ---------- Settings, Account and People, on Hitsu only. ---------- */
+const Account = (() => {
+  const line = (title, words, ...buttons) => h("li", {}, h("div", {}, h("b", { textContent: title }), h("small", { textContent: words })), ...buttons);
+  const btn = (text, run, kind = "") => h("button", { type: "button", className: `btn small ${kind}`, textContent: text, onclick: run });
+  // asks once more on the button itself
+  const sure = (text, again, run) => { const b = btn(text, () => { if (b.dataset.sure) return run(); b.dataset.sure = "1"; b.textContent = again; b.classList.add("armed"); setTimeout(() => { delete b.dataset.sure; b.textContent = text; b.classList.remove("armed"); }, 4000); }, "danger"); return b; };
+  const day = s => { const n = Math.floor((Date.now() / 1000 - s) / 86400); return n < 1 ? "in the last day" : n < 2 ? "yesterday" : `${n} days ago`; };
+  const browser = a => { const b = /Edg\//.test(a) ? "Edge" : /OPR\//.test(a) ? "Opera" : /Firefox\//.test(a) ? "Firefox" : /Chrome\//.test(a) ? "Chrome" : /Safari\//.test(a) ? "Safari" : "Browser", o = /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : /Android/.test(a) ? "Android" : /Windows/.test(a) ? "Windows" : /Mac OS/.test(a) ? "Mac" : /Linux/.test(a) ? "Linux" : ""; return o ? `${b} on ${o}` : b; };
+  // a secret shown once, with a button that copies it (over plain http the browser has no clipboard for pages)
+  function once(words, value) {
+    const box = h("input", { type: "text", readOnly: true, value, ariaLabel: words, onfocus: () => box.select() });
+    const b = btn("Copy", async () => { box.select(); try { if (navigator.clipboard && isSecureContext) await navigator.clipboard.writeText(value); else if (!document.execCommand("copy")) throw 0; b.textContent = "Copied"; } catch (e) { b.textContent = "Press Ctrl+C"; } setTimeout(() => b.textContent = "Copy", 2000); }, "primary");
+    return h("div", { className: "once" }, h("p", { className: "hint", textContent: words }), h("div", { className: "row link-form" }, box, b));
+  }
+  const note = () => h("p", { className: "hint link-note", role: "status" }), say = (n, t, bad) => { n.textContent = t; n.classList.toggle("bad", !!bad); };
+  const input = props => h("input", { spellcheck: false, autocapitalize: "none", ...props });
+  // Settings is one form already, so Enter in a field is caught by hand
+  const enter = (box, run) => { box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); run(); } }); return box; };
+  const invite = code => location.origin + location.pathname + "#invite=" + code;
+  let made = null;      // the token or invite just made, shown until Settings is left
+
+  async function account(box) {
+    const a = await Hitsu.ask("account"), again = () => draw("account"), pass = note(), tok = note();
+    const old = input({ type: "password", placeholder: "Current password", ariaLabel: "Current password", autocomplete: "current-password" }), now = input({ type: "password", placeholder: "New password", ariaLabel: "New password", autocomplete: "new-password" });
+    const change = async () => { if (now.value.length < 8) return say(pass, "The password needs at least 8 characters.", true); try { await Hitsu.ask("account/password", { method: "PUT", body: JSON.stringify({ old: old.value, new: now.value }) }); old.value = now.value = ""; await again(); toast("Password changed. Your other browsers and desktop apps are signed out."); } catch (e) { say(pass, String(e), true); } };
+    const name = input({ type: "text", placeholder: "What it's for", ariaLabel: "What the token is for", maxLength: 60, autocomplete: "off" });
+    const make = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("account/tokens", { method: "POST", body: JSON.stringify({ name: name.value }) }); made = { tab: "account", words: `The token for ${name.value.trim()}. It's shown only now, so copy it.`, value: r.token }; await again(); } catch (e) { say(tok, String(e), true); } };
+    const drop = d => async () => { await Hitsu.ask("account/devices/" + d.id, { method: "DELETE" }); again(); }, apps = a.tokens.filter(t => t.desktop), tokens = a.tokens.filter(t => !t.desktop);
+    box.replaceChildren(h("h3", { textContent: "Signed in" }), h("div", { className: "me" }, h("p", {}, h("b", { textContent: a.name }), a.admin ? " · admin" : ""), btn("Sign out", Sign.out)),
+      h("h3", { textContent: "Password" }), enter(h("div", { className: "row link-form" }, h("input", { type: "text", autocomplete: "username", value: a.name, hidden: true }), a.password && old, now, btn("Change", change, "primary")), change), pass,
+      h("h3", { textContent: "Signed-in devices" }), h("ul", { className: "rows" }, ...a.browsers.sort((x, y) => y.here - x.here || y.seen - x.seen).map(b => line(browser(b.agent), b.here ? "This browser" : `Used ${day(b.seen)}`, !b.here && btn("Sign out", drop(b)))), ...apps.map(t => line(t.name, `Hakobune app, used ${day(t.seen)}`, btn("Sign out", drop(t))))),
+      h("h3", { textContent: "Tokens" }), h("p", { className: "hint", textContent: "For a script or another app that reads or changes this library. A token can't open Account or People." }), made?.tab === "account" && once(made.words, made.value),
+      tokens.length && h("ul", { className: "rows" }, ...tokens.map(t => line(t.name, `Used ${day(t.seen)}`, sure("Remove", "Remove for good?", drop(t))))), enter(h("div", { className: "row link-form" }, name, btn("Make a token", make)), make), tok);
+  }
+  async function people(box) {
+    const all = await Hitsu.ask("people"), again = () => draw("people"), n = note(), name = input({ type: "text", placeholder: "Username", ariaLabel: "Username of the new person", maxLength: 40, autocomplete: "off" });
+    const link = (who, code, isNew) => { made = { tab: "people", words: `Send this link to ${who}. It opens a page to choose ${isNew ? "a" : "a new"} password, works once, and ends after 7 days.`, value: invite(code) }; };
+    const add = async () => { if (!name.value.trim()) return name.focus(); try { const r = await Hitsu.ask("people", { method: "POST", body: JSON.stringify({ name: name.value }) }); link(name.value.trim(), r.code, true); await again(); } catch (e) { say(n, String(e), true); } };
+    const act = run => async () => { try { await run(); await again(); } catch (e) { say(n, String(e), true); } };
+    box.replaceChildren(h("h3", { textContent: "People" }), h("p", { className: "hint", textContent: "Everyone here has a library of their own, which the others don't see." }), made?.tab === "people" && once(made.words, made.value),
+      h("ul", { className: "rows" }, ...all.map(p => { const me = p.id === Sign.me.id; return line(p.name, [me && "You", p.admin && "Admin", !p.ready && (p.invited ? "Hasn't used the invite link yet" : "The invite link is too old")].filter(Boolean).join(" · ") || "Member",
+        !me && btn(p.ready ? "New password link" : "New invite link", act(async () => link(p.name, (await Hitsu.ask(`people/${p.id}/invite`, { method: "POST" })).code, !p.ready))),
+        !me && btn(p.admin ? "Make member" : "Make admin", act(() => Hitsu.ask("people/" + p.id, { method: "PUT", body: JSON.stringify({ admin: !p.admin }) }))),
+        !me && !p.first && sure("Remove", "Remove?", act(() => Hitsu.ask("people/" + p.id, { method: "DELETE" })))); })),
+      h("h3", { textContent: "Add someone" }), enter(h("div", { className: "row link-form" }, name, btn("Add", add, "primary")), add), n, h("p", { className: "hint", textContent: "When an account is removed, its library stays on the server, in the folder people." }));
+  }
+  const pages = { account, people };
+  async function draw(k) { const box = $("sp-" + k); try { await pages[k](box); for (const x of [...box.childNodes]) if (x.nodeType === 3) x.remove(); } catch (e) { box.replaceChildren(h("p", { className: "hint", textContent: String(e?.message || e) })); } }
+  return {
+    start() { for (const k of ["account", ...(Sign.me.admin ? ["people"] : [])]) { const b = $("st-" + k); b.hidden = false; if (!navTabs.includes(b)) navTabs.push(b); } navTabs.sort((a, b) => navAll.indexOf(a) - navAll.indexOf(b)); settings.addEventListener("close", () => { made = null; }); },
+    shown(k) { if (pages[k] && Sign.me) draw(k); },
+  };
+})();
+
 /* ---------- the welcome page: shown once, when there's no library yet, and again from Settings → About. Every step
    changes the real settings at once, so leaving at any point keeps what was chosen. ---------- */
 const Welcome = (() => {
@@ -2026,7 +2147,7 @@ const Welcome = (() => {
       h("div", { className: "row" }, h("button", { type: "button", className: "btn small", textContent: "Import theme…", onclick: () => Themes.bring(fill) }))];
   };
   draw.sync = () => {
-    if (H) return ["Your other devices", ...LinkBox.others(), h("p", { className: "hint", textContent: "Hitsu has no sign-in of its own yet: keep it on the home network, or behind something that asks for a login." })];
+    if (H) return ["Your other devices", ...LinkBox.others(), Sign.me?.admin && h("p", { className: "hint", textContent: "For somebody else in the house, make an account in Settings, People. Each account has a library of its own." })];
     const box = h("div", { className: "link-box" }); setTimeout(() => LinkBox.mount(box), 0);
     return ["Share it with other devices", p("Hitsu is Hakobune's own server, for a NAS or any computer that stays on. Connected to it, a phone and other computers use the same library, and a full copy stays on this one."),
       p("No server? Leave this empty. Nothing is missing without it, and it can be connected later in Settings."), T ? box : h("p", { className: "hint", textContent: "Connecting works in the desktop app." })];
@@ -2071,7 +2192,7 @@ const Welcome = (() => {
 
 /* ---------- start ---------- */
 (async () => {
-  let fresh = false; applyTheme();
+  let fresh = false; applyTheme(); await Sign.start();
   $("platforms").replaceChildren(...PLATFORMS.map(p => h("option", { value: p })));
   $("makers").replaceChildren(...MAKERS.map(p => h("option", { value: p })));
   $("editions").replaceChildren(...EDITIONS.map(p => h("option", { value: p })));

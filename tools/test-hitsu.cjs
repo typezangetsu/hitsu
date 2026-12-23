@@ -24,10 +24,13 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
   const b = await chromium.launch(process.argv[4] ? { executablePath: process.argv[4] } : {});
   const url = `http://127.0.0.1:${port}/`, errors = [], welcomed = [];
   const open = async () => {
-    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();      // a browser of its own each time
     p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load/.test(m.text())) errors.push(m.text()); });
     await p.route(/^https:/, r => r.abort());                         // no outside service is asked anything
-    await p.goto(url); await p.waitForTimeout(500); welcomed.push(await p.evaluate(() => { const on = $("welcome").open; Welcome.close(); return on; })); return p;
+    await p.goto(url); await p.waitForTimeout(500);
+    const first = !welcomed.length; ok(first ? "a new Hitsu asks for the first account" : "another browser has to sign in", await p.evaluate(() => $("sign").open && !lib.games.length && $("main").inert && $("sign-title").textContent) === (first ? "Make the first account" : "Sign in"));
+    await p.fill("[name=username]", "ann"); await p.fill("[name=password]", "anns password"); if (first) await p.fill("[name=again]", "anns password"); await p.keyboard.press("Enter"); await p.waitForTimeout(900);
+    welcomed.push(await p.evaluate(() => { const on = $("welcome").open; Welcome.close(); return on; })); return p;
   };
   try {
     const p = await open(), ev = (f, x) => p.evaluate(f, x);
@@ -108,11 +111,27 @@ const ok = (what, pass, seen) => { console.log(`${pass ? "ok  " : "FAIL"} ${what
     ok("and goes out when the server is back", onDisk().games[0].region === "PAL" && await ev(() => !unsaved), onDisk().games[0]);
 
     // the API: a page from before 0.2.0 is told in a sentence, and nothing is lost
-    const put = (headers, body) => fetch(url + "api/v1/library", { method: "PUT", body, headers: { "X-Hitsu": "1", ...headers } }), before = fs.readFileSync(path.join(data, "library.json"), "utf8");
+    const jar = (await p.context().cookies()).map(c => `${c.name}=${c.value}`).join("; "), put = (headers, body) => fetch(url + "api/v1/library", { method: "PUT", body, headers: { "X-Hitsu": "1", Cookie: jar, ...headers } }), before = fs.readFileSync(path.join(data, "library.json"), "utf8");
     const old = await put({ "X-Hitsu-Seen": "0000000000000001" }, '{"games":[]}'), none = await put({}, '{"games":[]}'), fresh = await put({ "X-Hitsu-Merge": "1" }, '{"games":[]}');
     ok("an outdated save is refused", old.status === 409 && none.status === 409 && /Reload the page/.test(await old.text()), [old.status, none.status]);
     ok("with the library as it is now, for a page that combines", fresh.status === 409 && (await fresh.json()).text === before);
     ok("a refused save changes nothing", fs.readFileSync(path.join(data, "library.json"), "utf8") === before);
+
+    // signed out while something is being typed: it asks, keeps the change, and saves it afterwards
+    await ev(async () => { const a = await Hitsu.ask("account"); await fetch("api/v1/account/devices/" + a.browsers.find(x => x.here).id, { method: "DELETE", headers: { "X-Hitsu": "1" } }); lib.games[0].notes = "typed while signed out"; await persist(); });
+    ok("signed out elsewhere: the page asks again and keeps what was typed", await ev(() => $("sign").open && unsaved && lib.games[0].notes === "typed while signed out") && !onDisk().games[0].notes.includes("typed while"));
+    await p.fill("[name=password]", "anns password"); await p.keyboard.press("Enter"); await p.waitForTimeout(900); await ev(() => saving);
+    ok("after signing in again it's saved", await ev(() => !$("sign").open && !unsaved && !$("main").inert) && onDisk().games[0].notes === "typed while signed out", onDisk().games[0]);
+
+    // Bob signs in in another tab of the same browser: Ann's open tab must not save into his library
+    const code = await ev(async () => { ui.theme = "washi"; keepUi(); return (await Hitsu.ask("people", { method: "POST", body: '{"name":"Bob"}' })).code; }), tab = await p.context().newPage(); await tab.route(/^https:/, r => r.abort());
+    await tab.goto(url + "#invite=" + code); await tab.waitForTimeout(600); await tab.fill("[name=password]", "bobs password"); await tab.fill("[name=again]", "bobs password"); await tab.keyboard.press("Enter"); await tab.waitForTimeout(1200);
+    ok("an invite link leads to an empty library of one's own", await tab.evaluate(() => Sign.me.name === "Bob" && !location.hash && !lib.games.length && $("st-people").hidden && ui.theme !== "washi"));
+    await ev(async () => { lib.games[0].notes = "still Ann"; await persist(); });
+    ok("the other person's open tab saves nothing into it", await ev(() => $("sign").open && unsaved) && await tab.evaluate(async () => (await Store.load()) === null));
+    await tab.evaluate(() => { Sign.out(); }); await tab.waitForTimeout(900); ok("signing out leads back to the sign-in page", await tab.evaluate(() => $("sign").open && $("sign-title").textContent === "Sign in"));
+    await p.fill("[name=password]", "anns password"); await p.keyboard.press("Enter"); await p.waitForTimeout(900); await ev(() => saving);
+    ok("Ann carries on where she was", onDisk().games[0].notes === "still Ann" && await ev(() => ui.theme === "washi"), onDisk().games[0]); await tab.close();
 
     // a removed cover leaves the server
     await ev(async () => { const i = lib.games[0], old = i.cover; delete i.cover; await Store.delCover(old); await persist(); });

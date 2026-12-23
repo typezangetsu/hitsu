@@ -302,6 +302,11 @@ fn answer(hitsu: &Hitsu, request: &mut Request) -> Answer {
         Ok(None) => return Answer::text(401, "Sign in to Hitsu first. The Hakobune app needs version 0.18.0 or newer for that."),
         Err(no) => return refused(no),
     };
+    // The page says whose library it holds. When somebody else has signed in meanwhile (another tab of the same browser),
+    // one person's titles must not end up in the other's library.
+    if header(request, "X-Hitsu-Person").is_some_and(|p| p != login.person.id) {
+        return Answer::text(401, "Somebody else is signed in to Hitsu in this browser now.");
+    }
     if let Some(a) = accounts(hitsu, request, &method, &parts, &login) {
         return a;
     }

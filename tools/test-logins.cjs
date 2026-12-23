@@ -52,6 +52,7 @@ const jar = r => r.set.split(";")[0];
     await ask("PUT", "covers/bob.png", { cookie: bob, body: "bobs picture" });
     ok("his library is saved in his own folder", put.status === 200 && fs.readFileSync(path.join(data, "people", add.json.id, "library.json"), "utf8").includes("Rez") && fs.existsSync(path.join(data, "people", add.json.id, "covers", "bob.png")), put);
     ok("neither sees the other's library or covers", !(await ask("GET", "library", { cookie: ann })).text.includes("Rez") && (await ask("GET", "covers/bob.png", { cookie: ann })).status === 404 && !(await ask("GET", "library", { cookie: bob })).text.includes("Ico") && !(await ask("GET", "covers", { cookie: ann })).json.length);
+    ok("a page that holds one person's library can't save into another's", (await ask("PUT", "library", { cookie: ann, body: { version: 2, games: [] }, headers: { "X-Hitsu-Person": add.json.id } })).status === 401 && (await ask("GET", "library", { cookie: ann })).text.includes("Ico"));
     ok("the game list is shared", (await ask("GET", "games/status", { cookie: bob })).text === (await ask("GET", "games/status", { cookie: ann })).text);
     const admin = []; for (const [m, p] of closed.filter(r => r[1].startsWith("people"))) admin.push((await ask(m, p, { cookie: bob, body: m === "GET" || m === "DELETE" ? undefined : {} })).status);
     ok("what admins do is closed to Bob", admin.length >= 5 && admin.every(x => x === 403), admin);
