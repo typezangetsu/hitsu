@@ -485,7 +485,14 @@ fn from(hitsu: &Hitsu, request: &Request) -> String {
     let Some(peer) = request.remote_addr().map(|a| a.ip().to_canonical()) else { return "?".into() };
     let said = header(request, "X-Forwarded-For").filter(|_| hitsu.proxies.contains(&peer));
     let real = said.and_then(|f| f.split(',').rev().filter_map(|a| a.trim().parse::<IpAddr>().ok()).find(|a| !hitsu.proxies.contains(a)));
-    real.unwrap_or(peer).to_string()
+    match real.unwrap_or(peer).to_canonical() {
+        // one connection at home or a server has a whole /64 of these: all of it counts as one place
+        IpAddr::V6(a) if !a.is_loopback() => {
+            let s = a.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+        a => a.to_string(),
+    }
 }
 
 fn asked(request: &mut Request) -> Result<Value, Answer> {
@@ -498,6 +505,11 @@ fn open_to_all(hitsu: &Hitsu, request: &mut Request, method: &Method, parts: &[&
     let people = &hitsu.people;
     let signs_in = matches!((method, parts), (Method::Post, ["session"] | ["session", "first"] | ["session", "invite"] | ["session", "app"] | ["oidc", "start"]));
     let ask = if signs_in {
+        // tiny_http has read a body this small already. A larger one would be read here, and a few strangers sending
+        // theirs very slowly could keep every worker busy.
+        if request.body_length().is_none_or(|n| n > 1024) {
+            return Some(Answer::text(413, "too large"));
+        }
         match asked(request) {
             Ok(v) => v,
             Err(a) => return Some(a),

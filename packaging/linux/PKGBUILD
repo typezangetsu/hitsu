@@ -17,5 +17,5 @@ package() {
   install -Dm755 hitsu "$pkgdir/usr/bin/hitsu"
   install -Dm644 hitsu.service "$pkgdir/usr/lib/systemd/system/hitsu.service"
   install -Dm644 sysusers.conf "$pkgdir/usr/lib/sysusers.d/hitsu.conf"
-  install -Dm644 hitsu.conf "$pkgdir/etc/hitsu.conf"
+  install -Dm600 hitsu.conf "$pkgdir/etc/hitsu.conf"
 }

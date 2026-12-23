@@ -11,3 +11,11 @@ services:
     environment:
       # names Hitsu may be reached by besides IP addresses and localhost, comma-separated
       HITSU_HOSTS: ""
+      # behind a reverse proxy: the address people type, and the proxy's IP address
+      # HITSU_URL: https://hitsu.example.com
+      # HITSU_PROXIES: 172.18.0.1
+      # signing in with an OIDC provider, see the README (needs HITSU_URL)
+      # HITSU_OIDC_ISSUER: https://auth.example.com/application/o/hitsu/
+      # HITSU_OIDC_CLIENT_ID: ""
+      # HITSU_OIDC_CLIENT_SECRET: ""
+      # HITSU_OIDC_NAME: Authentik

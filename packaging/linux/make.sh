@@ -7,7 +7,7 @@ t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 install -Dm755 "$bin" "$t/deb/usr/bin/hitsu"
 install -Dm644 hitsu.service "$t/deb/usr/lib/systemd/system/hitsu.service"
 install -Dm644 sysusers.conf "$t/deb/usr/lib/sysusers.d/hitsu.conf"
-install -Dm644 hitsu.conf "$t/deb/etc/hitsu.conf"
+install -Dm600 hitsu.conf "$t/deb/etc/hitsu.conf"
 mkdir "$t/deb/DEBIAN"; echo /etc/hitsu.conf > "$t/deb/DEBIAN/conffiles"
 cat > "$t/deb/DEBIAN/control" <<X
 Package: hitsu

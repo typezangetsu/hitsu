@@ -83,6 +83,9 @@ const jar = r => r.set.split(";")[0];
     const a1 = await guess(name, "203.0.113.20"), a2 = await guess("nobody at all", "203.0.113.21"); ok("a wrong name and a wrong password get the same answer", a1.status === a2.status && a1.text === a2.text, [a1.text, a2.text]);
     ok("the log says where refused sign-ins came from", /sign-in refused, from 203\.0\.113\.5/.test(log) && !log.includes("nope nope"));
 
+    const v6 = []; for (let n = 0; n < 24; n++) v6.push((await guess("user" + n, `2001:db8:1:2::${n + 1}`)).status); ok("a whole IPv6 network counts as one place", v6.slice(0, 20).every(s => s === 400) && v6[23] === 429, v6);
+    ok("a stranger can't send much", (await ask("POST", "session", { body: { name: "x".repeat(2000), password: "y" } })).status === 413);
+
     // from the command line
     const out = execFileSync(bin, ["reset-password", "bob"], { env: { ...process.env, HITSU_DATA: data } }).toString(), code = /#invite=(\S+)/.exec(out)?.[1];
     const back = await ask("POST", "session/invite", { body: { code, password: "a third password" } });

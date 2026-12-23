@@ -163,7 +163,7 @@ pub fn good_password(p: &str) -> Result<(), No> {
     if p.chars().count() < SHORTEST {
         return Err(No::Said(format!("The password needs at least {SHORTEST} characters.")));
     }
-    if p.len() > 1000 { said("That password is too long.") } else { Ok(()) }
+    if p.len() > 400 { said("That password is too long.") } else { Ok(()) }
 }
 
 /// A name as it's kept, or why it can't be one.
@@ -283,6 +283,14 @@ impl People {
         let mut file = private(&tmp).map_err(broken)?;
         file.write_all(serde_json::to_string_pretty(&book).map_err(|e| No::Broken(e.to_string()))?.as_bytes()).and_then(|_| file.sync_all()).map_err(broken)?;
         drop(file);
+        // `hitsu reset-password` run as root mustn't leave a file the server can't read
+        #[cfg(unix)]
+        if let Ok(m) = fs::metadata(&self.data) {
+            use std::os::unix::fs::{chown, MetadataExt};
+            for f in [&tmp, &self.data.join("accounts.lock")] {
+                let _ = chown(f, Some(m.uid()), Some(m.gid()));
+            }
+        }
         fs::rename(&tmp, self.data.join(FILE)).map_err(broken)?;
         *held = (book, self.stamp());
         Ok(out)

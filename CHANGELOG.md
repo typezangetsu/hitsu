@@ -6,6 +6,17 @@ up for something new or changed, the last for fixes and packaging.
 
 ## Unreleased
 
+Serves Hakobune 0.18.0. The desktop app has to be updated to 0.18.0 as well: older versions can't sign in.
+
+### Added
+- **Accounts.** Everything needs a login. After the update, open Hitsu and make the first account: it's the admin, and
+  gets the library that is there. Each account has a library of its own.
+- **People** (Settings): an admin adds someone and sends an invite link, where they choose a password.
+- **Signing in with OIDC** (Authentik, Authelia, Keycloak, Pocket ID and others), next to passwords or in place of them.
+- **Account** (Settings): password, signed-in browsers and desktop apps, and tokens for scripts and other apps.
+- `hitsu reset-password <name>` on the server, for a forgotten password.
+- Settings: `HITSU_URL`, `HITSU_PROXIES`, `HITSU_OIDC_…`, `HITSU_PASSWORDS`.
+
 ## 0.2.0 pre-alpha (2026-12-23)
 
 Serves Hakobune 0.17.0.

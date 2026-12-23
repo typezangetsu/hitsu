@@ -1,6 +1,6 @@
 post_install() {
   echo "Start Hitsu with: sudo systemctl enable --now hitsu   (then http://<this computer's address>:8550)"
-  echo "It has no sign-in yet: keep it on your home network."
+  echo "Whoever opens it first makes the first account and becomes its admin, so do that right away."
 }
 post_upgrade() { systemctl try-restart hitsu.service 2>/dev/null || true; }
 pre_remove() { systemctl disable --now hitsu.service 2>/dev/null || true; }
