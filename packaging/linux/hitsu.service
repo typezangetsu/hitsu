@@ -1,0 +1,25 @@
+[Unit]
+Description=Hitsu, the self-hosted server for Hakobune
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hitsu
+Group=hitsu
+StateDirectory=hitsu
+StateDirectoryMode=0750
+Environment=HITSU_DATA=/var/lib/hitsu
+EnvironmentFile=-/etc/hitsu.conf
+ExecStart=/usr/bin/hitsu
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

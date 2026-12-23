@@ -58,6 +58,11 @@ To update: `docker compose pull && docker compose up -d`. The image runs on Inte
 Open `http://<the computer's address>:8550` in a browser. The library lives in `./data` (the `/data` volume). The
 container runs as user 1000; give that user the folder, or set `user:` in the compose file.
 
+### With apt or pacman
+
+Add [the package repository](https://github.com/typezangetsu/packages) once, install `hitsu`, then `sudo systemctl enable --now hitsu`.
+The settings are in `/etc/hitsu.conf`, the library in `/var/lib/hitsu`.
+
 ### As a program
 
 Download the file for Windows, macOS (Apple silicon) or Linux from [Releases](https://github.com/typezangetsu/hitsu/releases) and start it. On
