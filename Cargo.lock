@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "hakobune-core"
-version = "0.16.1"
+version = "0.17.0"
 dependencies = [
  "quick-xml",
  "rusqlite",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "hitsu"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "hakobune-core",

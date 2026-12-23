@@ -6,6 +6,10 @@ up for something new or changed, the last for fixes and packaging.
 
 ## Unreleased
 
+## 0.2.0 pre-alpha (2026-12-23)
+
+Serves Hakobune 0.17.0.
+
 ### Fixed
 - A page could stay blank or half loaded, most often on the first visit: connections that arrived at the same moment could
   leave one waiting until another closed. The cause was in tiny_http, which is now included with that corrected.

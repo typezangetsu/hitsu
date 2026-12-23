@@ -18,12 +18,14 @@ browser on your network. For Docker, Windows, macOS and Linux.
 ## Features
 
 - The whole Hakobune interface in a browser: look-ups, barcodes, all views, stats and themes
+- The [Hakobune](https://github.com/typezangetsu/hakobune) desktop app (0.17.0 or newer) connects to it under Settings → Library, keeps a
+  full copy and sends its changes when the server can be reached
 - The same data folder as the desktop app (`library.json`, `covers/`, `Backups/`): copy the folder to move a library either way
 - One program with the interface built in, or a Docker image of about 20 MB that runs as user 1000
 - Changes from two devices are combined; when both changed the same thing, the replaced version is kept in `Backups`
 - Everything goes through a small [HTTP API](docs/api.md)
 
-Coming: the desktop app connecting to Hitsu, then accounts and shared libraries.
+Coming: accounts and shared libraries.
 
 ## Installation
 
