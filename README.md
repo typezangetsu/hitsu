@@ -1,3 +1,7 @@
+> **Hitsu is part of [Hakobune](https://github.com/typezangetsu/hakobune) since 0.19.0.** The code and its history are there under
+> [`server/`](https://github.com/typezangetsu/hakobune/tree/main/server), and one version covers the app and the server. This repository is archived.
+> What to change if you run Hitsu: [Coming from Hitsu](https://github.com/typezangetsu/hakobune/blob/main/server/README.md#coming-from-hitsu).
+
 <img src="packaging/art/hitsu-header.png" alt="櫃 HITSU" width="100%">
 
 # Hitsu (櫃)
