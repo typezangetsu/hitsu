@@ -400,13 +400,17 @@ impl People {
         let Some(person) = book.0.person(&person).cloned() else { return Ok(None) };
         drop(book);
         if seen + 3600 < t {
-            self.change(|b| {
+            // only a note: a disk that is full mustn't keep anybody from their library
+            let noted = self.change(|b| {
                 match &by {
                     By::Session(id) => b.sessions.iter_mut().filter(|x| x.id == *id).for_each(|x| x.seen = t),
                     By::Token(id) => b.tokens.iter_mut().filter(|x| x.id == *id).for_each(|x| x.seen = t),
                 }
                 Ok(())
-            })?;
+            });
+            if let Err(No::Broken(e)) = noted {
+                eprintln!("Hitsu's accounts: {e}");
+            }
         }
         Ok(Some(Login { person, by }))
     }

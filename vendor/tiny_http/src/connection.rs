@@ -95,6 +95,15 @@ impl Connection {
         }
     }
 
+    /// Hitsu: how long one read or write may take.
+    pub(crate) fn patience(&self, read: std::time::Duration, write: std::time::Duration) {
+        let _ = match self {
+            Self::Tcp(s) => s.set_read_timeout(Some(read)).and_then(|_| s.set_write_timeout(Some(write))),
+            #[cfg(unix)]
+            Self::Unix(s) => s.set_read_timeout(Some(read)).and_then(|_| s.set_write_timeout(Some(write))),
+        };
+    }
+
     pub(crate) fn try_clone(&self) -> std::io::Result<Self> {
         match self {
             Self::Tcp(s) => s.try_clone().map(Self::from),

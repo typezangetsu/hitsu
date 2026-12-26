@@ -30,6 +30,7 @@ use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
     net::IpAddr,
+    panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
@@ -192,7 +193,8 @@ fn main() {
             let (server, hitsu) = (Arc::clone(&server), Arc::clone(&hitsu));
             thread::spawn(move || {
                 for request in server.incoming_requests() {
-                    serve(&hitsu, request);
+                    // a mistake in one answer mustn't cost a worker
+                    let _ = catch_unwind(AssertUnwindSafe(|| serve(&hitsu, request)));
                 }
             })
         })
@@ -217,7 +219,11 @@ fn serve(hitsu: &Hitsu, mut request: Request) {
             resp.add_header(h);
         }
     }
-    let _ = request.respond(resp);
+    // sent from a thread of its own, one for each connection at most: whoever asks and then takes the answer slowly, or not
+    // at all, keeps no worker from the others
+    thread::spawn(move || {
+        let _ = request.respond(resp);
+    });
 }
 
 /// A browser that already has this very page file gets a bare "304, unchanged"; text goes out compressed (the interface is

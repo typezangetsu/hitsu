@@ -125,6 +125,12 @@ mod ssl;
 mod test;
 mod util;
 
+/// Hitsu: a connection nothing arrives on for this long is closed. Otherwise a phone that leaves the network in the middle
+/// of an upload keeps a worker for good.
+const IDLE: Duration = Duration::from_secs(150);
+/// Hitsu: as long as a client may take none of an answer.
+const STUCK: Duration = Duration::from_secs(30);
+
 /// The main class of this library.
 ///
 /// Destroying this object will immediately close the listening socket and the reading
@@ -294,6 +300,7 @@ impl Server {
                 let new_client = match server.accept() {
                     Ok((sock, _)) => {
                         use util::RefinedTcpStream;
+                        sock.patience(IDLE, STUCK);
                         let (read_closable, write_closable) = match ssl {
                             None => RefinedTcpStream::new(sock),
                             #[cfg(any(feature = "ssl-openssl", feature = "ssl-rustls"))]
@@ -323,15 +330,12 @@ impl Server {
                         tasks_pool.spawn(Box::new(move || {
                             if let Some(client) = client.take() {
                                 // Synchronization is needed for HTTPS requests to avoid a deadlock
-                                if client.secure() {
-                                    let (sender, receiver) = mpsc::channel();
-                                    for rq in client {
-                                        messages.push(rq.with_notify_sender(sender.clone()).into());
-                                        receiver.recv().unwrap();
-                                    }
-                                } else {
-                                    for rq in client {
-                                        messages.push(rq.into());
+                                // Hitsu: and for all others, so that one client has one answer on its way, not hundreds
+                                let (sender, receiver) = mpsc::channel();
+                                for rq in client {
+                                    messages.push(rq.with_notify_sender(sender.clone()).into());
+                                    if !receiver.recv().unwrap_or(false) {
+                                        break;
                                     }
                                 }
                             }

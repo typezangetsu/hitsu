@@ -1,36 +1,33 @@
 use std::io::Read;
 use std::io::Result as IoResult;
-use std::sync::mpsc::channel;
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 
 /// A `Reader` that reads exactly the number of bytes from a sub-reader.
 ///
 /// If the limit is reached, it returns EOF. If the limit is not reached
-/// when the destructor is called, the remaining bytes will be read and
-/// thrown away.
+/// when the destructor is called, the number of remaining bytes is left in `unread`.
 pub struct EqualReader<R>
 where
     R: Read,
 {
     reader: R,
     size: usize,
-    last_read_signal: Sender<IoResult<()>>,
+    unread: Arc<AtomicUsize>,
 }
 
 impl<R> EqualReader<R>
 where
     R: Read,
 {
-    pub fn new(reader: R, size: usize) -> (EqualReader<R>, Receiver<IoResult<()>>) {
-        let (tx, rx) = channel();
-
-        let r = EqualReader {
+    pub fn new(reader: R, size: usize, unread: Arc<AtomicUsize>) -> EqualReader<R> {
+        EqualReader {
             reader,
             size,
-            last_read_signal: tx,
-        };
-
-        (r, rx)
+            unread,
+        }
     }
 }
 
@@ -63,32 +60,17 @@ impl<R> Drop for EqualReader<R>
 where
     R: Read,
 {
+    // Hitsu: what the request's handler left unread is only noted here. ClientConnection throws it away, in the
+    // connection's own thread; doing it here kept a worker waiting for as long as the client liked, and set aside as
+    // much memory as the client claimed to send.
     fn drop(&mut self) {
-        let mut remaining_to_read = self.size;
-
-        while remaining_to_read > 0 {
-            let mut buf = vec![0; remaining_to_read];
-
-            match self.reader.read(&mut buf) {
-                Err(e) => {
-                    self.last_read_signal.send(Err(e)).ok();
-                    break;
-                }
-                Ok(0) => {
-                    self.last_read_signal.send(Ok(())).ok();
-                    break;
-                }
-                Ok(other) => {
-                    remaining_to_read -= other;
-                }
-            }
-        }
+        self.unread.store(self.size, Ordering::SeqCst);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::EqualReader;
+    use super::{Arc, AtomicUsize, EqualReader, Ordering};
     use std::io::Read;
 
     #[test]
@@ -96,9 +78,10 @@ mod tests {
         use std::io::Cursor;
 
         let mut org_reader = Cursor::new("hello world".to_string().into_bytes());
+        let unread = Arc::new(AtomicUsize::new(0));
 
         {
-            let (mut equal_reader, _) = EqualReader::new(org_reader.by_ref(), 5);
+            let mut equal_reader = EqualReader::new(org_reader.by_ref(), 5, unread.clone());
 
             let mut string = String::new();
             equal_reader.read_to_string(&mut string).unwrap();
@@ -115,17 +98,20 @@ mod tests {
         use std::io::Cursor;
 
         let mut org_reader = Cursor::new("hello world".to_string().into_bytes());
+        let unread = Arc::new(AtomicUsize::new(0));
 
         {
-            let (mut equal_reader, _) = EqualReader::new(org_reader.by_ref(), 5);
+            let mut equal_reader = EqualReader::new(org_reader.by_ref(), 5, unread.clone());
 
             let mut vec = [0];
             equal_reader.read_exact(&mut vec).unwrap();
             assert_eq!(vec[0], b'h');
         }
 
+        // the rest of the five bytes is still there, and noted
+        assert_eq!(unread.load(Ordering::SeqCst), 4);
         let mut string = String::new();
         org_reader.read_to_string(&mut string).unwrap();
-        assert_eq!(string, " world");
+        assert_eq!(string, "ello world");
     }
 }

@@ -50,6 +50,7 @@ jobs:
         run: |
           npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          node tools/test-connections.cjs target/release/hitsu
           node tools/test-logins.cjs target/release/hitsu
           node tools/test-oidc.cjs target/release/hitsu
           node tools/test-oidc-page.cjs target/release/hitsu "$RUNNER_TEMP/pw/node_modules/playwright"

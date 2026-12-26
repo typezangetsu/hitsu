@@ -1,6 +1,6 @@
 [package]
 name = "hitsu"
-version = "0.3.0"
+version = "0.3.1"
 description = "Hitsu: the self-hosted server for Hakobune"
 edition = "2021"
 publish = false
@@ -21,7 +21,10 @@ base64 = "0.22"
 # asking the OIDC provider, which may be plain http at home (the core's own client is https only)
 ureq = "2"
 
-# tiny_http 0.12.0 with one change, in src/util/task_pool.rs: connections that arrive together each get a thread
+# tiny_http 0.12.0 with changes, each marked "Hitsu" in its source: connections that arrive together each get a thread
+# (src/util/task_pool.rs); what a request leaves unread is thrown away by its connection's thread, not by a worker, and
+# without believing the size it claims (equal_reader.rs, client.rs); connections nothing moves on are closed, and
+# each has one request at a time (lib.rs)
 [patch.crates-io]
 tiny_http = { path = "vendor/tiny_http" }
 

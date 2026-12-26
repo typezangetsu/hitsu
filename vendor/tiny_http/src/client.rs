@@ -6,6 +6,10 @@ use std::io::{BufReader, BufWriter, ErrorKind, Read};
 
 use std::net::SocketAddr;
 use std::str::FromStr;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
 
 use crate::common::{HTTPVersion, Method};
 use crate::util::RefinedTcpStream;
@@ -28,6 +32,9 @@ pub struct ClientConnection {
 
     // Reader to read the next header from
     next_header_source: SequentialReader<BufReader<RefinedTcpStream>>,
+
+    // Hitsu: how much of the previous request's body its handler left unread
+    unread: Arc<AtomicUsize>,
 
     // set to true if we know that the previous request is the last one
     no_more_requests: bool,
@@ -63,6 +70,7 @@ impl ClientConnection {
             sink: SequentialWriterBuilder::new(BufWriter::with_capacity(1024, write_socket)),
             remote_addr,
             next_header_source: first_header,
+            unread: Default::default(),
             no_more_requests: false,
             secure,
         }
@@ -99,6 +107,21 @@ impl ClientConnection {
 
             buf.push(byte);
         }
+    }
+
+    /// Hitsu: waits for the previous request to be done and throws away what is left of its body, a little at a time.
+    fn skip_unread(&mut self) -> IoResult<()> {
+        self.next_header_source.wait();
+        let mut left = self.unread.swap(0, Ordering::SeqCst);
+        let mut buf = [0; 8192];
+        while left > 0 {
+            let most = left.min(buf.len());
+            match self.next_header_source.read(&mut buf[..most])? {
+                0 => return Err(ErrorKind::UnexpectedEof.into()),
+                n => left -= n,
+            }
+        }
+        Ok(())
     }
 
     /// Reads a request from the stream.
@@ -153,6 +176,7 @@ impl ClientConnection {
             *self.remote_addr.as_ref().unwrap(),
             data_source,
             writer,
+            Arc::clone(&self.unread),
         )
         .map_err(|e| {
             use crate::request;
@@ -179,7 +203,7 @@ impl Iterator for ClientConnection {
 
         // the client sent a "connection: close" header in this previous request
         //  or is using HTTP 1.0, meaning that no new request will come
-        if self.no_more_requests {
+        if self.skip_unread().is_err() || self.no_more_requests {
             return None;
         }
 
@@ -204,13 +228,9 @@ impl Iterator for ClientConnection {
                 }
 
                 Err(ReadError::ReadIoError(ref err)) if err.kind() == ErrorKind::TimedOut => {
-                    // request timeout
-                    let writer = self.sink.next().unwrap();
-                    let response = Response::new_empty(StatusCode(408));
-                    response
-                        .raw_print(writer, HTTPVersion(1, 1), &[], false, None)
-                        .ok();
-                    return None; // closing the connection
+                    // Hitsu: nothing came for a while (IDLE in lib.rs): closed without a word, as on Linux,
+                    // where this is WouldBlock
+                    return None;
                 }
 
                 Err(ReadError::ExpectationFailed(ver)) => {
